@@ -92,3 +92,13 @@ def test_shortcut_parsing():
     for bad in ["g", "ctrl+", "hyper+g", "ctrl+alt+??"]:
         with pytest.raises(ValueError):
             parse(bad)
+
+
+def test_test_selectors_split_and_checked_one_by_one(tmp_path):
+    from grinlite.testrun import build_command
+    (tmp_path / "tests").mkdir()
+    cmd = build_command(["pytest", "-q"], "tests/test_a.py tests/test_b.py::test_x", tmp_path)
+    assert cmd == ["pytest", "-q", "tests/test_a.py", "tests/test_b.py::test_x"]
+    for bad in ["tests/test_a.py --co", "tests/a.py ../outside.py", "tests/a.py; rm -rf ."]:
+        with pytest.raises(PolicyError):
+            build_command(["pytest"], bad, tmp_path)

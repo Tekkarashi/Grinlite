@@ -61,7 +61,8 @@ def clip(text: str, max_chars: int) -> str:
 
 def build_command(base: list[str], selector: str | list[str] | None, worktree: Path) -> list[str]:
     cmd = list(base)
-    selectors = [selector] if isinstance(selector, str) else list(selector or [])
+    # "tests/a.py tests/b.py" is two selectors; each one is checked on its own
+    selectors = selector.split() if isinstance(selector, str) else [w for s in (selector or []) for w in str(s).split()]
     for sel in selectors:
         if not sel:
             continue

@@ -16,7 +16,7 @@ from pathlib import Path
 import uvicorn
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, JSONResponse, StreamingResponse
+from starlette.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
 from .config import Settings
@@ -82,13 +82,20 @@ def build_app(hub: Hub, ks: KillSwitch, settings: Settings, desktop: dict | None
         killed = ks.trigger(request.headers.get("x-grinlite-source") or "dashboard Stop button")
         return JSONResponse({"killed": True, "killed_pids": killed})
 
+    async def wallpaper(request: Request):
+        """The desktop wallpaper, which the window blurs as its glass (desktop app only, local only)."""
+        path = desktop.get("wallpaper")
+        if not path or not Path(path).is_file():
+            return Response(status_code=404)
+        return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
     async def desktop_action(request: Request):
         """Window actions for the desktop app (also how a second launch toggles the first)."""
         if request.headers.get("x-grinlite") != "desktop":
             return JSONResponse({"error": "missing X-Grinlite header"}, status_code=403)
         action = request.path_params["action"]
         fn = desktop.get(action)
-        if fn is None:
+        if not callable(fn):
             return JSONResponse({"error": f"no desktop action {action!r}"}, status_code=404)
         fn()
         return JSONResponse({"ok": True})
@@ -99,6 +106,7 @@ def build_app(hub: Hub, ks: KillSwitch, settings: Settings, desktop: dict | None
         Route("/state", state),
         Route("/kill", kill, methods=["POST"]),
         Route("/desktop/{action}", desktop_action, methods=["POST"]),
+        Route("/wallpaper", wallpaper),
     ])
 
 

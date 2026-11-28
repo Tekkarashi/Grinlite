@@ -20,45 +20,61 @@ That sets the rules:
 
 ## The logo
 
-**Mark: a lens.** A straight line (a line of code) runs through a glass lens. Inside the lens one piece of
-the line is displaced and slightly magnified, the way a real lens bends and enlarges what is behind it, and
-it is lit green: the one line that is off, seen through Grinlite's glass. The lens sits off-centre on purpose;
-a centred circle with a bar in it reads as a face.
+**Mark: a G made of five lines of code.** Five horizontal bars are cut from one disc, so the outline stays a
+circle and the bars read as lines of text at any size. The gaps in the second and third bars turn the disc into a
+G. The crossbar of the G is green and has slid a step to the right, out of line: the one line that is off, which
+Grinlite finds. The idea is the product (a culprit line in a block of code), and the shape is the name's initial.
 
 It comes in two renderings from the same geometry ([`brand/make_logo.py`](../brand/make_logo.py)):
 
-- **Glass** (`grinlite-mark-app.svg`): the app icon and window badge. A dark squircle tile (continuous-curvature
-  corners, not `border-radius`), a translucent lens with a rim that catches light top-left and a short specular
-  arc. These highlights describe the material; there is no outer glow.
-- **Flat ring** (`grinlite-mark.svg`): README, favicon, small sizes, one colour. A thin ring and the line.
+- **Glass** (`grinlite-mark-app.svg`, `src/grinlite/grinlite.ico`): the app icon, taskbar icon and favicon. A dark
+  squircle tile (continuous-curvature corners, not `border-radius`) with a rim that catches light top-left; the bars
+  in light ink, the crossbar in signal green. No glow.
+- **Flat** (`grinlite-mark.svg`): README, the window's title bar, one colour, small sizes.
 
 **Wordmark:** `grinlite` in Satoshi Medium, from real font outlines (fontTools).
 
-**History.** The first mark (a glowing lamp over a segmented smile) read as an emoji. The second (a sliced
-disc with one slice dropped) was solid but had no relation to glass once the product became a glass desktop
-app. The lens keeps the "one piece is off" idea and makes the material part of the mark.
+**History.** The first mark (a glowing lamp over a segmented smile) read as an emoji. The second (a sliced disc with
+one slice dropped) was solid but had nothing to do with glass. The third (a lens over a line) was rejected as weaker
+than the second. The striped G keeps the one idea that survived every round, "one piece is out of line", and adds
+the letter, so the mark names the product on its own.
 
 ## The desktop window
 
-Grinlite runs as a frameless window over the desktop ([`src/grinlite/desktop.py`](../src/grinlite/desktop.py)).
-Rules taken from Microsoft's acrylic guidance and Apple's Liquid Glass guidance:
+Grinlite runs as a borderless window over the desktop ([`src/grinlite/desktop.py`](../src/grinlite/desktop.py)).
+Rules taken from Microsoft's Fluent guidance (Mica, acrylic, card tokens, title bar) and Apple's materials guidance:
 
-- **Background acrylic on a transient surface.** The window is the only glass layer. Sections inside are
-  separated by hairlines, never by their own translucent panels (no glass on glass).
-- **A light tint over the acrylic** keeps text legible on any wallpaper; it gets stronger under
-  `prefers-reduced-transparency`, and Windows itself switches acrylic to solid when transparency effects are
-  off, on battery saver, or when the window is inactive.
-- **No accent-coloured text on acrylic** (it fails contrast at 14 px). Green and red appear as small fills:
-  the culprit column, the step bar, the pass/fail markers.
-- **The window follows the system theme** (dark or light acrylic, `DWMWA_USE_IMMERSIVE_DARK_MODE`) and has
-  Windows 11 rounded corners.
-- **Layout for a narrow window:** one column, in the order you need it: status, culprit search, result, flags,
-  activity, limits. Stop is pinned at the bottom with the two shortcuts next to it.
-- **Shortcuts:** Ctrl+Alt+G shows or hides; Ctrl+Alt+Backspace stops the run from anywhere. Both use the native
-  `RegisterHotKey` API (no keyboard hook, no admin rights). A Start-menu shortcut carries the Ctrl+Alt+G hotkey,
-  so Grinlite starts from the keyboard when it is not running; a second launch toggles the running window.
+- **It behaves like a normal window.** Opens centred in the work area at 1160 x 760 (capped to 90% of the screen).
+  Windows-style caption buttons on the right (minimise, maximise/restore, close, drawn with the Segoe Fluent Icons
+  glyphs at Windows' 46 x 40 px size; close turns red on hover), a pin button to keep it on top, drag to move,
+  double-click to maximise (to the work area, not over the taskbar), and resizing from every edge and corner.
+- **Glass from the wallpaper.** Like Mica, the window shows the desktop wallpaper behind it, blurred (56 px) and
+  saturated, aligned to the window's position on screen and kept aligned as it moves. Unlike the system acrylic,
+  it stays glass when the window is inactive, so it looks the same while you work in another app. If there is no
+  wallpaper image, Windows' acrylic shows instead; under `prefers-reduced-transparency` the wallpaper layer is off.
+- **One glass layer, cards on top.** A light tint over the glass keeps text legible on any wallpaper. Each section
+  is a card: a faint white fill (5.5%), a hairline edge and a 1 px top highlight, the same recipe as Fluent's
+  `CardBackgroundFillColorDefault` and `CardStrokeColorDefault`. Cards are not separately blurred (no glass on glass).
+- **Layout.** A status card across the top (what is happening, the Stop button with both shortcuts next to it, the
+  seven steps). Below it two columns: culprit search and activity on the left (activity takes the remaining
+  height), result, limits and flags on the right. Under 860 px wide it becomes one column in the order you need it.
+- **No accent-coloured body text on glass.** Green and red appear as fills (the culprit column, the step bar, the
+  pass/fail markers) and in short labels.
+- **Shortcuts:** Ctrl+Alt+G shows or hides (and brings back a minimised window); Ctrl+Alt+Backspace stops the run
+  from anywhere. Both use the native `RegisterHotKey` API (no keyboard hook, no admin rights). A Start-menu shortcut
+  carries Ctrl+Alt+G, so Grinlite starts from the keyboard when it is not running.
 
 Screenshots from real runs on Windows 11: [fixed](img/desktop-fixed.png), [stopped by the kill shortcut](img/desktop-killed.png).
+
+### What was tried for the glass, and why this one
+
+| Approach | Result on Windows 11 (build 26300) |
+|---|---|
+| DWM system backdrop, acrylic (`DWMWA_SYSTEMBACKDROP_TYPE = 3`) | Works, but turns solid grey whenever the window is inactive, and its dark tint is heavy: the glass was hard to see |
+| Native title bar + system backdrop | Real caption buttons, but the same grey when inactive |
+| `SetWindowCompositionAttribute` acrylic or blur with a custom tint | Solid black or white on this build |
+| A permanent sizing frame for native edge resizing | Leaves a grey strip along the top edge |
+| **Wallpaper glass in the page + system acrylic as fallback; resizing by the page's edge grips calling `SetWindowPos`** | Strong, coloured glass in every state; normal window controls |
 
 ## The audit
 
@@ -72,7 +88,7 @@ taste/anti-slop skill's AI-tell list, Apple HIG restraint guidance, and UI/UX Pr
 | --- | --- | --- |
 | Green lamp with a radial gradient and a glow halo | Flat fills only | Glow and gradient are the most common AI-logo tells, and they collapse at small sizes |
 | Dark rounded-square "app icon" tile around every use | Tile only for the app icon; the mark stands alone | A tile is a container, not an identity |
-| A dot above a segmented smile (reads as an emoji face) | A lens with the one displaced line (second attempt, a sliced disc, was replaced: it did not fit a glass app) | Friendly-bot faces are a cliché; the new shape says what the product does |
+| A dot above a segmented smile (reads as an emoji face) | A G of five code lines with the green one out of line (after a sliced disc and a lens were tried and dropped) | Friendly-bot faces are a cliché; the new shape says what the product does and carries the initial |
 | Five thin arc segments | Four solid slices with wide gaps | Thin parts disappeared at 32 px and below |
 | Hand-drawn monoline wordmark with a green dot on the "i" | Real typeface (now Satoshi Medium) as outlines | The hand-drawn letters looked amateur; the coloured i-dot is a common AI gimmick |
 

@@ -37,51 +37,81 @@ the refactor, for **0.0004 credits**.
 
 ## Quickstart (about 5 minutes)
 
-Requirements: Python 3.12+, `git`, [`uv`](https://docs.astral.sh/uv/getting-started/installation/).
+Requirements: Python 3.12+, `git`, [`uv`](https://docs.astral.sh/uv/getting-started/installation/). Windows 11 for
+the desktop app; the terminal and browser dashboard also run on macOS and Linux.
+
+### 1. Install
 
 ```bash
-git clone <this repo> grinlite && cd grinlite
+git clone https://github.com/Tekkarashi/Grinlite.git grinlite && cd grinlite
 uv sync
-cp .env.example .env        # optional: add ADAPTION_API_KEY (or GROQ_API_KEY / ANTHROPIC_API_KEY)
+```
+
+### 2. Add a model key (optional)
+
+```bash
+cp .env.example .env        # Windows PowerShell: Copy-Item .env.example .env
+```
+
+Open `.env` and fill in **one** of these. Grinlite uses the first one it finds.
+
+| Key | Where to get it | Tier that works | Cost of one demo run |
+|---|---|---|---|
+| `ADAPTION_API_KEY` | [adaptionlabs.ai](https://adaptionlabs.ai), Agentware partner | Free builder credits | about 0.0004 credits |
+| `GROQ_API_KEY` | [console.groq.com](https://console.groq.com) | Free tier | free |
+| `ANTHROPIC_API_KEY` | [console.anthropic.com](https://console.anthropic.com) | Any paid tier | a few cents |
+| *(none)* | | | 0: deterministic mode |
+
+With no key, Grinlite still finds the culprit lines and delivers a verified rollback branch, with zero model calls.
+
+### 3. Run a demo
+
+```bash
 uv run grinlite demo regression --dashboard
 ```
 
-Open http://127.0.0.1:8765 to watch the run live, with the STOP button.
+Open http://127.0.0.1:8765 to watch the run live, with the Stop button.
 
 ![The Grinlite dashboard after a run: the culprit search grid, the activity log, the result with its checks, limits and flags](docs/img/dashboard-light.jpg)
-
-The page follows your system's light or dark setting. Design notes and the audit behind it: [docs/DESIGN.md](docs/DESIGN.md). Without any key, the same command runs in
-**deterministic mode**: you still get the culprit lines and a verified rollback branch, with zero model calls.
 
 Each demo copies a bundled project into a temporary folder, commits a green baseline, waits, then commits the
 breaking change as "a developer". Grinlite's watcher notices the new commit and runs unattended to the end.
 
-### The desktop app (Windows 11)
+### 4. Activate the desktop app (Windows 11)
 
-Grinlite can run as a glass window that floats over your desktop, driven by system-wide shortcuts:
+Grinlite also runs as a glass window on your desktop, driven by system-wide shortcuts.
 
-```bash
-uv run grinlite desktop --demo regression     # or: --repo path/to/your/repo
-```
+1. **Start it once** to check it works:
+   ```bash
+   uv run grinlite desktop --demo regression
+   ```
+   A window opens in the middle of the screen and runs the demo. Drag the title bar to move it, drag any edge to
+   resize it, double-click the title bar to maximise it.
+2. **Give it the keyboard shortcut** (once per machine). This adds Grinlite to the Start menu with Ctrl+Alt+G:
+   ```bash
+   uv run grinlite install-shortcut --repo C:/path/to/your/repo
+epo
+   ```
+   Use `--demo regression` instead of `--repo` to bind the demo.
+3. **Use it.** Press **Ctrl+Alt+G** from anywhere. Grinlite starts if it isn't running and shows its window; press
+   it again to hide the window (the watch keeps running). Every new commit with failing tests in that repo starts a run.
+4. **Stop it.** Press **Ctrl+Alt+Backspace** from anywhere, even with the window hidden, to stop a run at once
+   (measured: 0.09 to 0.12 s). New runs stay blocked until you run `uv run grinlite resume`. The close button quits Grinlite.
 
 | Shortcut | What it does |
 |---|---|
-| **Ctrl+Alt+Backspace** | Kill switch: stops the run now, from any app, even when the window is hidden (measured: 0.094 s) |
-| **Ctrl+Alt+G** | Show or hide the window |
+| **Ctrl+Alt+Backspace** | Kill switch: stops the run now, from any app, even when the window is hidden |
+| **Ctrl+Alt+G** | Start Grinlite, or show and hide its window |
 
-To start Grinlite with the keyboard when it isn't running, add a Start-menu shortcut once:
+Change them with `--toggle-key` and `--kill-key`. To remove the shortcut, delete Grinlite from the Start menu.
 
-```bash
-uv run grinlite install-shortcut --repo path/to/your/repo   # Ctrl+Alt+G now starts or shows Grinlite
-```
-
-The window uses Windows 11's acrylic material, so the desktop shows through it, blurred. On older Windows, or
-with transparency effects turned off, it falls back to a solid window with the same layout. Shortcuts can be
-changed with `--toggle-key` and `--kill-key`. Delete the shortcut from the Start menu to remove it.
+The window is glass: it shows your desktop wallpaper behind it, blurred, the way Windows 11's Mica material does,
+and it stays glass when another window is active. With no wallpaper image, it falls back to Windows' acrylic. With
+"Transparency effects" turned off, or on older Windows, it is a solid window with the same layout.
 
 | Fixed and verified | Stopped by the kill shortcut |
 |---|---|
-| ![The glass window after a run: culprit search grid with the culprit column in green, and the result](docs/img/desktop-fixed.png) | ![The glass window after Ctrl+Alt+Backspace: stopped mid-search](docs/img/desktop-killed.png) |
+| ![The glass window after a run: the culprit column in green, the result with its four checks, and the fix branch](docs/img/desktop-fixed.png) | ![The glass window after Ctrl+Alt+Backspace: stopped during the culprit search, everything ended in 0.121 s](docs/img/desktop-killed.png) |
 
 ### Scenarios (`uv run grinlite scenarios`)
 
@@ -103,7 +133,7 @@ Add `--expect-match` to exit non-zero if the outcome differs from the expected o
 | `grinlite kill` / `grinlite resume` | Kill switch from any terminal (stops a running agent within 0.2 s; sticky until resume) |
 | `grinlite verify-trace RUN_ID` | Check a trace's hash chain (detects any edited, removed or reordered line) |
 | `grinlite trap-pack` | Run the Agentware Trap Pack through real runs and write `tests/trap_pack/RESULTS.md` |
-| `uv run pytest` | 33 tests, including the guardrails and the kill switch (no key needed) |
+| `uv run pytest` | 35 tests, including the guardrails and the kill switch (no key needed; about 6 minutes) |
 
 ## Configuration
 

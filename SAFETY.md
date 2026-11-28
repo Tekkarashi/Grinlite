@@ -87,6 +87,11 @@ delta-debugging trial with its result; the culprit; each model turn's summarised
 policy refusal and injection flag; verification; the receipt; and cost so far against the cap, plus tool calls,
 wall time and tokens. The terminal shows the same stream as one line per event.
 
+The desktop app shows the same page in a window. Its only extra endpoints are `POST /desktop/{action}` (show, hide,
+toggle; requires the `X-Grinlite: desktop` header, which a web page cannot send cross-origin without a preflight)
+and `GET /wallpaper`, which serves the desktop wallpaper image to the window for its glass. Both listen on
+`127.0.0.1` only, and nothing about the wallpaper leaves the machine.
+
 ## 4. Audit trail
 
 - `traces/<run>.jsonl`: every event, **append-only and hash-chained** (each line carries the SHA-256 of the

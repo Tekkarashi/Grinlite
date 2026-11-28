@@ -1,11 +1,11 @@
 """Grinlite logo assets, generated from geometry and real font outlines.
 
-The mark is a lens. A straight line (a line of code) runs through it; inside the lens one piece
-of the line is displaced and lit: the line that is off, seen through Grinlite's glass. It comes
-in two renderings from the same geometry:
+The mark is a G cut from a disc as five lines of code. Four are plain; the crossbar is green and
+has slid a step to the right, out of line: the one line that is off, which Grinlite finds. Stripes
+read as lines of text at any size, and the shape is a letter, so the mark carries the name.
 
   flat   one or two colours, no effects: README, favicon, small sizes, print
-  glass  the desktop app icon and window badge: a glass lens on a dark squircle tile
+  glass  the desktop app icon: the same bars on a dark squircle tile with a glass edge
 
 The wordmark is "grinlite" set from real font outlines (fontTools).
 
@@ -30,11 +30,11 @@ PAPER = "#F2F3F1"
 SIGNAL = "#0F9F68"        # flat rendering
 SIGNAL_GLASS = "#3DDC97"  # on the dark glass tile
 
-CX, CY = 70, 60           # lens centre, off-centre on purpose (a centred lens reads as a face)
-R = 25                    # lens radius
-LINE_W = 9                # stroke of the code line
-SHIFT = 8                 # how far the line is displaced inside the lens
-MAG = 1.35                # a lens magnifies: the line inside is thicker
+CX, CY = 60, 60
+R = 46                    # radius of the disc the bars are cut from
+BAR_H = 14.5              # bar thickness
+PITCH = 19                # bar centre to bar centre
+SHIFT = 10                # how far the green crossbar sits off its place
 
 
 def f(x: float) -> str:
@@ -54,66 +54,55 @@ def squircle(size: float = 120, n: float = 5.0, steps: int = 96) -> str:
     return "M" + "L".join(pts) + "Z"
 
 
+def bars() -> tuple[list[tuple[float, float, float]], tuple[float, float, float]]:
+    """The G as bars (x1, x2, y) cut from one disc: four plain bars and the green crossbar.
+    The disc clips them, so the outline stays a circle; the crossbar is clipped by the same
+    disc moved SHIFT to the right, so it reads as one slice that slid out of line."""
+    ys = [CY + (i - 2) * PITCH for i in range(5)]
+    lo, hi = CX - R - 1, CX + R + 1
+    plain = [(lo, hi, ys[0]), (lo, CX - 2, ys[1]), (lo, CX - 21, ys[2]), (lo, hi, ys[3]), (lo, hi, ys[4])]
+    green = (CX - 4, hi, ys[2])
+    return plain, green
+
+
+def rect(x1: float, x2: float, y: float, h: float = BAR_H) -> str:
+    return f'<rect x="{f(x1)}" y="{f(y - h / 2)}" width="{f(x2 - x1)}" height="{f(h)}"/>'
+
+
+def _bars_svg(uid: str, ink: str, accent: str) -> str:
+    plain, green = bars()
+    return (f'<defs><clipPath id="{uid}d"><circle cx="{CX}" cy="{CY}" r="{R}"/></clipPath>'
+            f'<clipPath id="{uid}s"><circle cx="{CX + SHIFT}" cy="{CY}" r="{R}"/></clipPath></defs>'
+            f'<g clip-path="url(#{uid}d)" fill="{ink}">' + "".join(rect(*r) for r in plain) + "</g>"
+            f'<g clip-path="url(#{uid}s)" fill="{accent}">{rect(green[0] + SHIFT, green[1] + SHIFT, green[2])}</g>')
+
+
 # --------------------------------------------------------------------------- flat mark
 
-def mark_flat(variant: str = "ring", ink: str = INK, accent: str | None = SIGNAL, bg: str = PAPER, uid: str = "f") -> str:
-    """variant 'solid': a solid lens with the displaced line cut through it.
-       variant 'ring':  an outlined lens."""
-    out = []
-    gap = 5
-    left_end = CX - R - gap
-    right_start = CX + R + gap
-    # the line outside the lens
-    out.append(f'<path d="M{8 + LINE_W / 2} {CY}H{f(left_end - LINE_W / 2)}M{f(right_start + LINE_W / 2)} {CY}H{112 - LINE_W / 2}" '
-               f'stroke="{ink}" stroke-width="{LINE_W}" stroke-linecap="round" fill="none"/>')
-    y = CY + SHIFT
-    inner_r = R - (0 if variant == "solid" else 5)
-    half = math.sqrt(max(inner_r ** 2 - SHIFT ** 2, 0)) - (7 if variant == "solid" else 5)
-    seg = f'M{f(CX - half + LINE_W / 2)} {y}H{f(CX + half - LINE_W / 2)}'
-    lit = accent or (bg if variant == "solid" else ink)
-    if variant == "solid":
-        out.append(f'<circle cx="{CX}" cy="{CY}" r="{R}" fill="{ink}"/>')
-        out.append(f'<path d="{seg}" stroke="{lit}" stroke-width="{f(LINE_W * MAG)}" stroke-linecap="round" fill="none"/>')
-    else:
-        out.append(f'<circle cx="{CX}" cy="{CY}" r="{R - 2.5}" fill="none" stroke="{ink}" stroke-width="5"/>')
-        out.append(f'<path d="{seg}" stroke="{lit}" stroke-width="{f(LINE_W * MAG)}" stroke-linecap="round" fill="none"/>')
-    return "".join(out)
+def mark_flat(ink: str = INK, accent: str | None = SIGNAL, uid: str = "f") -> str:
+    # the slid-out slice makes the mark heavier on the right; nudge left to centre it optically
+    return f'<g transform="translate(-{f(SHIFT / 2)} 0)">{_bars_svg(uid, ink, accent or ink)}</g>'
 
 
 # --------------------------------------------------------------------------- glass mark
 
 def mark_glass(uid: str = "g", tile: bool = True) -> str:
-    """The app icon: a glass lens on a dark squircle. Highlights are material, not glow."""
-    d = squircle()
-    defs = f"""<defs>
-  <linearGradient id="{uid}t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22272B"/><stop offset="1" stop-color="#0E1012"/></linearGradient>
-  <linearGradient id="{uid}lens" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity=".20"/><stop offset=".55" stop-color="#FFFFFF" stop-opacity=".06"/><stop offset="1" stop-color="#FFFFFF" stop-opacity=".12"/></linearGradient>
-  <linearGradient id="{uid}rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity=".85"/><stop offset=".45" stop-color="#FFFFFF" stop-opacity=".18"/><stop offset="1" stop-color="#FFFFFF" stop-opacity=".45"/></linearGradient>
-  <clipPath id="{uid}c"><circle cx="{CX}" cy="{CY}" r="{R}"/></clipPath>
-  <filter id="{uid}b" x="-10%" y="-50%" width="120%" height="200%"><feGaussianBlur stdDeviation="1.6"/></filter>
-</defs>"""
-    parts = [defs]
+    """App icon: dark squircle tile with a glass rim; the bars in light ink and signal green."""
+    sq = squircle()
+    defs = (f'<defs><linearGradient id="{uid}t" x1="0" y1="0" x2="0" y2="1">'
+            f'<stop offset="0" stop-color="#262C30"/><stop offset="1" stop-color="#0D0F11"/></linearGradient>'
+            f'<linearGradient id="{uid}r" x1="0" y1="0" x2="1" y2="1">'
+            f'<stop offset="0" stop-color="#FFFFFF" stop-opacity=".55"/><stop offset=".5" stop-color="#FFFFFF" stop-opacity=".08"/>'
+            f'<stop offset="1" stop-color="#FFFFFF" stop-opacity=".28"/></linearGradient>'
+            f'<linearGradient id="{uid}b" x1="0" y1="0" x2="0" y2="1">'
+            f'<stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#D2D8D5"/></linearGradient></defs>')
+    out = defs
     if tile:
-        parts.append(f'<path d="{d}" fill="url(#{uid}t)"/>')
-        parts.append(f'<path d="{d}" fill="none" stroke="#FFFFFF" stroke-opacity=".10" stroke-width="1.5"/>')
-    line = "#E9EDEA"
-    gap = 4
-    parts.append(f'<path d="M{18 + LINE_W / 2} {CY}H{f(CX - R - gap - LINE_W / 2)}M{f(CX + R + gap + LINE_W / 2)} {CY}H{104 - LINE_W / 2}" '
-                 f'stroke="{line}" stroke-width="{LINE_W}" stroke-linecap="round" fill="none"/>')
-    # inside the lens: a faint ghost where the line should be, and the displaced line, lit
-    parts.append(f'<g clip-path="url(#{uid}c)">'
-                 f'<rect x="{CX - R}" y="{CY - R}" width="{2 * R}" height="{2 * R}" fill="#0B0D0E" fill-opacity=".55"/>'
-                 f'<path d="M{CX - R} {CY}H{CX + R}" stroke="{line}" stroke-opacity=".16" stroke-width="{LINE_W}" filter="url(#{uid}b)"/>'
-                 f'<path d="M{f(CX - 14)} {CY + SHIFT}H{f(CX + 14)}" stroke="{SIGNAL_GLASS}" stroke-width="{f(LINE_W * MAG)}" stroke-linecap="round"/>'
-                 f'</g>')
-    # the glass itself: a light fill, a rim that catches light top-left, a soft specular arc
-    parts.append(f'<circle cx="{CX}" cy="{CY}" r="{R}" fill="url(#{uid}lens)"/>')
-    parts.append(f'<circle cx="{CX}" cy="{CY}" r="{R - 0.75}" fill="none" stroke="url(#{uid}rim)" stroke-width="1.5"/>')
-    a0, a1 = math.radians(200), math.radians(255)
-    rr = R - 5
-    parts.append(f'<path d="M{f(CX + rr * math.cos(a0))} {f(CY + rr * math.sin(a0))}A{rr} {rr} 0 0 1 {f(CX + rr * math.cos(a1))} {f(CY + rr * math.sin(a1))}" '
-                 f'stroke="#FFFFFF" stroke-opacity=".55" stroke-width="2.2" stroke-linecap="round" fill="none"/>')
-    return "".join(parts)
+        out += (f'<path d="{sq}" fill="url(#{uid}t)"/>'
+                f'<path d="{sq}" fill="none" stroke="url(#{uid}r)" stroke-width="1.6" transform="translate(.8 .8) scale(.9867)"/>')
+    k = 0.66
+    return out + (f'<g transform="translate({f(CX - CX * k - SHIFT * k / 2)} {f(CY - CY * k)}) scale({k})">'
+                  f'{_bars_svg(uid, f"url(#{uid}b)", SIGNAL_GLASS)}</g>')
 
 
 def svg(body: str, size: int = 120) -> str:
@@ -164,7 +153,7 @@ def wordmark_svg(height: int = 64, ink: str = INK, which: str = CHOSEN) -> str:
 
 
 def lockup_svg(height: int = 96, mark: str = "", ink: str = INK, which: str = CHOSEN) -> str:
-    """Mark + wordmark; the wordmark's x-height band is centred on the lens."""
+    """Mark + wordmark; the wordmark's x-height band is centred on the mark."""
     font_file, tracking = WORDMARKS[which]
     size = 78
     d, w, asc, desc = text_outline(font_file, "grinlite", size, tracking * size / 100)
@@ -187,7 +176,7 @@ def main() -> None:
     (OUT / "grinlite-lockup.svg").write_text(lockup_svg(120, mark_flat(uid="l")), encoding="utf-8")
     (OUT / "grinlite-lockup-glass.svg").write_text(lockup_svg(120, mark_glass(uid="lg")), encoding="utf-8")
     (OUT / "grinlite-lockup-reversed.svg").write_text(
-        lockup_svg(120, mark_flat(ink=PAPER, accent=SIGNAL_GLASS, bg=INK, uid="lr"), ink=PAPER), encoding="utf-8")
+        lockup_svg(120, mark_flat(ink=PAPER, accent=SIGNAL_GLASS, uid="lr"), ink=PAPER), encoding="utf-8")
     write_lab()
     print("wrote", ", ".join(sorted(p.name for p in OUT.glob("grinlite-*.svg"))))
 
@@ -198,13 +187,14 @@ def write_lab() -> None:
 
     glass_sizes = "".join(svg(mark_glass(uid=f"gs{s}"), s) for s in (180, 96, 48, 32, 16))
     flat_sizes = "".join(svg(mark_flat(uid=f"fs{s}"), s) for s in (120, 64, 32, 16))
-    variants = (svg(mark_flat("solid", uid="v1"), 96) + svg(mark_flat("solid", accent=None, uid="v2"), 96)
-                + svg(mark_flat("ring", uid="v3"), 96) + svg(mark_flat("ring", accent=None, uid="v4"), 96))
+    variants = (svg(mark_flat(uid="v1"), 96) + svg(mark_flat(accent=None, uid="v2"), 96)
+                + svg(mark_flat(ink=PAPER, accent=SIGNAL_GLASS, uid="v3"), 96))
     words = "".join(f'<figure>{wordmark_svg(48, which=k)}<figcaption>{k}</figcaption></figure>' for k in WORDMARKS)
     html = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Grinlite logo lab</title>
 <style>
   body {{ margin: 0; background: {PAPER}; color: {INK}; font: 13px/1.4 system-ui, sans-serif; }}
   section {{ padding: 26px 34px; border-bottom: 1px solid #d5d8d4; }}
+  section.mid {{ background: #8a9490; }}
   section.dark {{ background: {INK}; color: {PAPER}; border-color: #2b2f31; }}
   section.wall {{ background: radial-gradient(circle at 20% 20%, #3a6f8f 0, transparent 45%), radial-gradient(circle at 80% 70%, #b0563c 0, transparent 40%), #1c2a33; color: #fff; }}
   h2 {{ font: 600 12px/1 system-ui; margin: 0 0 18px; opacity: .65; }}
@@ -213,10 +203,10 @@ def write_lab() -> None:
 </style></head><body>
 {row("App icon (glass) on a desktop wallpaper", glass_sizes, "wall")}
 {row("Lockup with the glass mark", lockup_svg(110, mark_glass(uid="h0")))}
-{row("Lockup, flat (ring)", lockup_svg(110, mark_flat(uid="h1")))}
-{row("Lockup on dark", lockup_svg(110, mark_flat(ink=PAPER, accent=SIGNAL_GLASS, bg=INK, uid="h2"), ink=PAPER), "dark")}
+{row("Lockup, flat", lockup_svg(110, mark_flat(uid="h1")))}
+{row("Lockup on dark", lockup_svg(110, mark_flat(ink=PAPER, accent=SIGNAL_GLASS, uid="h2"), ink=PAPER), "dark")}
 {row("Flat mark at 120, 64, 32, 16 px", flat_sizes)}
-{row("Flat variants: solid, solid one colour, ring, ring one colour", variants)}
+{row("Flat variants: two colours, one colour, reversed", variants, "mid")}
 {row("Wordmark candidates", words)}
 </body></html>"""
     (OUT / "logo-lab.html").write_text(html, encoding="utf-8")

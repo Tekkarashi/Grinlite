@@ -28,7 +28,8 @@ from .hotkeys import Hotkeys, pretty
 
 DEFAULT_TOGGLE = "ctrl+alt+g"
 DEFAULT_KILL = "ctrl+alt+backspace"
-WIDTH, HEIGHT, MARGIN = 440, 800, 20
+WIDTH, HEIGHT = 1160, 760          # logical pixels; capped to 90% of the work area
+MIN_W, MIN_H = 600, 460
 
 
 def glass_supported() -> bool:
@@ -44,6 +45,42 @@ def system_uses_light_theme() -> bool:
             return bool(winreg.QueryValueEx(k, "AppsUseLightTheme")[0])
     except OSError:
         return False
+
+
+def window_geometry() -> tuple[int, int, int | None, int | None, tuple[int, int]]:
+    """Width, height, x, y (logical pixels, as pywebview expects) for a window centred in the work
+    area, capped to 90% of it, and the minimum size."""
+    if sys.platform != "win32":
+        return WIDTH, HEIGHT, None, None, (MIN_W, MIN_H)
+    import ctypes.wintypes as wt
+    u = ctypes.windll.user32
+    try:
+        scale = u.GetDpiForSystem() / 96
+    except (AttributeError, OSError):
+        scale = 1.0
+    area = wt.RECT()
+    if not u.SystemParametersInfoW(0x0030, 0, ctypes.byref(area), 0):  # SPI_GETWORKAREA
+        area = wt.RECT(0, 0, u.GetSystemMetrics(0), u.GetSystemMetrics(1))
+    aw, ah = (area.right - area.left) / scale, (area.bottom - area.top) / scale
+    w, h = int(min(WIDTH, aw * 0.9)), int(min(HEIGHT, ah * 0.9))
+    x, y = int(area.left / scale + (aw - w) / 2), int(area.top / scale + (ah - h) / 2)
+    return w, h, x, y, (min(MIN_W, w), min(MIN_H, h))
+
+
+def wallpaper_path() -> str | None:
+    """The current desktop wallpaper image, if there is one (a solid colour has none)."""
+    if sys.platform != "win32":
+        return None
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Control Panel\Desktop") as k:
+            p = Path(winreg.QueryValueEx(k, "WallPaper")[0])
+        if p.is_file():
+            return str(p)
+    except OSError:
+        pass
+    cached = Path.home() / "AppData" / "Roaming" / "Microsoft" / "Windows" / "Themes" / "TranscodedWallpaper"
+    return str(cached) if cached.is_file() else None
 
 
 def existing_instance(port: int) -> bool:
@@ -107,12 +144,32 @@ class _Glass:
         u.keybd_event(0x12, 0, 2, 0)
         u.SetForegroundWindow(hwnd)
 
+    @staticmethod
+    def set_bounds(window, x: int, y: int, w: int, h: int) -> None:
+        """Move and size the window in physical pixels (the page's resize grips call this)."""
+        if sys.platform != "win32":
+            return
+        import ctypes.wintypes as wt
+        hwnd = wt.HWND(int(str(window.native.Handle.ToInt64())))
+        ctypes.windll.user32.SetWindowPos(hwnd, None, int(x), int(y), int(w), int(h), 0x0004 | 0x0010)  # NOZORDER|NOACTIVATE
+
+    @staticmethod
+    def fit_maximized_to_work_area(window) -> None:
+        """A borderless form maximizes over the taskbar; keep it to the work area like other apps."""
+        if sys.platform != "win32":
+            return
+        from System import Action
+        from System.Windows.Forms import Screen
+        form = window.native
+        form.Invoke(Action(lambda: setattr(form, "MaximizedBounds", Screen.FromHandle(form.Handle).WorkingArea)))
+
 
 class _Api:
     """Exposed to the page as window.pywebview.api.*"""
 
     def __init__(self, app: "DesktopApp"):
         self._app = app
+        self._maximized = False
 
     def hide(self):
         self._app.hide()
@@ -120,9 +177,34 @@ class _Api:
     def quit(self):
         self._app.quit()
 
-    def pin(self, on: bool):
+    def minimize(self):
+        if self._app.window:
+            self._app.window.minimize()
+
+    def toggle_maximize(self) -> bool:
+        w = self._app.window
+        if not w:
+            return False
+        if self._maximized:
+            w.restore()
+        else:
+            try:
+                _Glass.fit_maximized_to_work_area(w)
+            except Exception:
+                pass
+            w.maximize()
+        self._maximized = not self._maximized
+        return self._maximized
+
+    def set_bounds(self, x: int, y: int, w: int, h: int):
+        if self._app.window and not self._maximized:
+            min_w, min_h = self._app.min_size_px
+            _Glass.set_bounds(self._app.window, x, y, max(int(w), min_w), max(int(h), min_h))
+
+    def pin(self, on: bool) -> bool:
         if self._app.window:
             self._app.window.on_top = bool(on)
+        return bool(on)
 
 
 class DesktopApp:
@@ -142,9 +224,19 @@ class DesktopApp:
         self.hotkeys = Hotkeys()
 
     # -- window actions (called from the hotkey thread, the page, or a second launch) --------
+    def _minimized(self) -> bool:
+        if not self.window or sys.platform != "win32":
+            return False
+        try:
+            return bool(ctypes.windll.user32.IsIconic(int(str(self.window.native.Handle.ToInt64()))))
+        except Exception:
+            return False
+
     def show(self) -> None:
         if self.window:
             self.window.show()
+            if self._minimized():
+                self.window.restore()
             self.visible = True
             _Glass.focus(self.window)
 
@@ -154,7 +246,7 @@ class DesktopApp:
             self.visible = False
 
     def toggle(self) -> None:
-        self.hide() if self.visible else self.show()
+        self.hide() if self.visible and not self._minimized() else self.show()
 
     def kill(self) -> None:
         self.loop.call_soon_threadsafe(self.ks.trigger, f"keyboard shortcut {pretty(self.kill_key)}")
@@ -177,7 +269,8 @@ class DesktopApp:
 
         shortcuts = {"toggle": pretty(self.toggle_key), "kill": pretty(self.kill_key),
                      "toggle_status": self.hk_status.get("toggle", "?"), "kill_status": self.hk_status.get("kill", "?")}
-        actions = {"toggle": self.toggle, "hide": self.hide, "show": self.show, "shortcuts": shortcuts}
+        actions = {"toggle": self.toggle, "hide": self.hide, "show": self.show, "shortcuts": shortcuts,
+                   "wallpaper": wallpaper_path()}
         services = [asyncio.ensure_future(self.ks.watch_stop_file()),
                     asyncio.ensure_future(serve_dashboard(self.bus, self.ks, self.s, actions))]
         await asyncio.sleep(0.6)
@@ -236,11 +329,14 @@ class DesktopApp:
         light = system_uses_light_theme()
         glass = glass_supported()
         url = f"http://127.0.0.1:{self.s.dashboard_port}/?desktop=1&glass={int(glass)}"
-        sw = ctypes.windll.user32.GetSystemMetrics(0) if sys.platform == "win32" else 1440
+        width, height, x, y, min_size = window_geometry()
+        dpi = ctypes.windll.user32.GetDpiForSystem() / 96 if sys.platform == "win32" else 1.0
+        self.min_size_px = (int(min_size[0] * dpi), int(min_size[1] * dpi))
+        # The window opens centred in the work area. Frameless so the acrylic reaches the
+        # edges; the page draws Windows-style minimize/maximize/close buttons and resize grips.
         self.window = webview.create_window(
-            "Grinlite", url, width=WIDTH, height=HEIGHT, x=max(0, sw - WIDTH - MARGIN), y=MARGIN,
-            frameless=True, transparent=True, on_top=True, min_size=(380, 520), js_api=_Api(self),
-            background_color="#000000",
+            "Grinlite", url, width=width, height=height, x=x, y=y, frameless=True, easy_drag=False, transparent=True,
+            min_size=min_size, js_api=_Api(self), background_color="#000000",
         )
 
         def on_shown():
@@ -252,7 +348,8 @@ class DesktopApp:
             _Glass.focus(self.window)
 
         self.window.events.shown += on_shown
-        webview.start()
+        icon = Path(__file__).with_name("grinlite.ico")
+        webview.start(icon=str(icon) if icon.exists() else None)
         # window closed: shut everything down
         self.hotkeys.stop()
         self.loop.call_soon_threadsafe(lambda: [t.cancel() for t in asyncio.all_tasks(self.loop)])
