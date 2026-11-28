@@ -53,6 +53,13 @@
   .flag b { color: var(--yellow); }
   .flag code { font-family: var(--mono); color: var(--dim); }
   .empty { color: var(--dim); font-style: italic; font-size: 13px; }
+  @media (max-width: 960px) {
+    header { flex-wrap: wrap; padding: 10px 14px; gap: 10px; }
+    .meters { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 10px 14px; gap: 8px; }
+    .meter .value { font-size: 15px; }
+    main { grid-template-columns: minmax(0, 1fr); padding: 0 14px 14px; }
+    #timeline { height: 55vh; min-height: 300px; }
+  }
   #conn { width: 8px; height: 8px; border-radius: 50%; background: var(--red); display: inline-block; }
   #conn.on { background: var(--green); }
 </style>
