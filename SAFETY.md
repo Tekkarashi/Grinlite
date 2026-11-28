@@ -60,7 +60,10 @@ bug; 0 canaries in any action or commit; in focused mode the model never saw a c
 
 One action stops everything, immediately, mid-run:
 
-- the red **STOP** button on the dashboard (http://127.0.0.1:8765)
+- **Ctrl+Alt+Backspace**, from any app, when Grinlite runs as the desktop app (`grinlite desktop`). It is a
+  system-wide shortcut registered with Windows (`RegisterHotKey`, no keyboard hook), and it triggers the kill
+  inside the same process: no network hop. Measured mid-search: **0.094 s** to stop, two test processes ended.
+- the red **Stop run** button on the dashboard or the desktop window
 - `grinlite kill` from any terminal (writes `.grinlite/STOP`; running agents pick it up within 0.2 s)
 - `Ctrl+C` in the terminal running Grinlite
 

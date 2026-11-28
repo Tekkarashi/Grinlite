@@ -105,5 +105,6 @@ The model has no shell, network, git-write, GitHub or messaging tools.
 ## Stack
 
 Python 3.12+ and `uv`; the `anthropic` and `openai` SDKs; the `git` CLI behind an allowlisting wrapper; `pytest`;
-Starlette, Server-Sent Events and uvicorn for the dashboard; `rich` for the terminal; `psutil` for killing process
+Starlette, Server-Sent Events and uvicorn for the dashboard; `pywebview` (WebView2) for the desktop window, with
+Windows DWM acrylic via `ctypes`; `RegisterHotKey` for system-wide shortcuts; `rich` for the terminal; `psutil` for killing process
 trees on every OS.

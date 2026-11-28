@@ -81,3 +81,14 @@ def test_git_push_guard(tmp_path):
         g.run("reset", "--hard")
     with pytest.raises(GitPolicyError):
         g.run("branch", "-D", "main")
+
+
+def test_shortcut_parsing():
+    from grinlite.hotkeys import parse, pretty
+    assert parse("ctrl+alt+g") == (0x2 | 0x1, ord("G"))
+    assert parse("Ctrl+Alt+Backspace") == (0x3, 0x08)
+    assert parse("ctrl+shift+f5")[1] == 0x74
+    assert pretty("ctrl+alt+backspace") == "Ctrl+Alt+Backspace"
+    for bad in ["g", "ctrl+", "hyper+g", "ctrl+alt+??"]:
+        with pytest.raises(ValueError):
+            parse(bad)

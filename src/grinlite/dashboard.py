@@ -47,7 +47,8 @@ class Hub:
                 q.put_nowait(event)
 
 
-def build_app(hub: Hub, ks: KillSwitch, settings: Settings) -> Starlette:
+def build_app(hub: Hub, ks: KillSwitch, settings: Settings, desktop: dict | None = None) -> Starlette:
+    desktop = desktop or {}
     async def index(request: Request):
         return HTMLResponse(PAGE.read_text(encoding="utf-8"))
 
@@ -72,19 +73,32 @@ def build_app(hub: Hub, ks: KillSwitch, settings: Settings) -> Starlette:
         return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-store"})
 
     async def state(request: Request):
-        return JSONResponse({"killed": ks.killed, "reason": ks.reason})
+        return JSONResponse({"killed": ks.killed, "reason": ks.reason, "desktop": bool(desktop),
+                             "shortcuts": desktop.get("shortcuts", {})})
 
     async def kill(request: Request):
         if request.headers.get("x-grinlite") != "stop":
             return JSONResponse({"error": "missing X-Grinlite header"}, status_code=403)
-        killed = ks.trigger("dashboard STOP button")
+        killed = ks.trigger(request.headers.get("x-grinlite-source") or "dashboard Stop button")
         return JSONResponse({"killed": True, "killed_pids": killed})
+
+    async def desktop_action(request: Request):
+        """Window actions for the desktop app (also how a second launch toggles the first)."""
+        if request.headers.get("x-grinlite") != "desktop":
+            return JSONResponse({"error": "missing X-Grinlite header"}, status_code=403)
+        action = request.path_params["action"]
+        fn = desktop.get(action)
+        if fn is None:
+            return JSONResponse({"error": f"no desktop action {action!r}"}, status_code=404)
+        fn()
+        return JSONResponse({"ok": True})
 
     return Starlette(routes=[
         Route("/", index),
         Route("/events", events),
         Route("/state", state),
         Route("/kill", kill, methods=["POST"]),
+        Route("/desktop/{action}", desktop_action, methods=["POST"]),
     ])
 
 
@@ -99,9 +113,9 @@ class _QuietServer(uvicorn.Server):
         yield
 
 
-async def serve_dashboard(bus: EventBus, ks: KillSwitch, settings: Settings) -> None:
+async def serve_dashboard(bus: EventBus, ks: KillSwitch, settings: Settings, desktop: dict | None = None) -> None:
     hub = Hub(bus)
-    app = build_app(hub, ks, settings)
+    app = build_app(hub, ks, settings, desktop)
     config = uvicorn.Config(app, host="127.0.0.1", port=settings.dashboard_port, log_level="warning", lifespan="off")
     server = _QuietServer(config)
     bus.emit("watch.dashboard", message=f"dashboard: http://127.0.0.1:{settings.dashboard_port}")

@@ -20,17 +20,45 @@ That sets the rules:
 
 ## The logo
 
-**Mark:** a solid disc (the signal lamp) cut into four vertical slices, one per changed piece of a
-commit. One slice has dropped out of line and is green: the piece that broke the build. That is the
-product in one shape.
+**Mark: a lens.** A straight line (a line of code) runs through a glass lens. Inside the lens one piece of
+the line is displaced and slightly magnified, the way a real lens bends and enlarges what is behind it, and
+it is lit green: the one line that is off, seen through Grinlite's glass. The lens sits off-centre on purpose;
+a centred circle with a bar in it reads as a face.
 
-**Wordmark:** `grinlite` in Cabinet Grotesk Bold, converted to outlines with fontTools, so the
-logo does not depend on any installed font.
+It comes in two renderings from the same geometry ([`brand/make_logo.py`](../brand/make_logo.py)):
 
-Rules it meets: one colour works (the dropped slice still reads in black), no gradient or glow,
-readable at 16 px, and generated from geometry by [`brand/make_logo.py`](../brand/make_logo.py).
-References: the mid-century trademark collection on Logobook (Walter Ballmer's 1965 Bernini mark in
-particular: one idea, one weight, one colour), and the logo results on Dribbble and Cosmos.
+- **Glass** (`grinlite-mark-app.svg`): the app icon and window badge. A dark squircle tile (continuous-curvature
+  corners, not `border-radius`), a translucent lens with a rim that catches light top-left and a short specular
+  arc. These highlights describe the material; there is no outer glow.
+- **Flat ring** (`grinlite-mark.svg`): README, favicon, small sizes, one colour. A thin ring and the line.
+
+**Wordmark:** `grinlite` in Satoshi Medium, from real font outlines (fontTools).
+
+**History.** The first mark (a glowing lamp over a segmented smile) read as an emoji. The second (a sliced
+disc with one slice dropped) was solid but had no relation to glass once the product became a glass desktop
+app. The lens keeps the "one piece is off" idea and makes the material part of the mark.
+
+## The desktop window
+
+Grinlite runs as a frameless window over the desktop ([`src/grinlite/desktop.py`](../src/grinlite/desktop.py)).
+Rules taken from Microsoft's acrylic guidance and Apple's Liquid Glass guidance:
+
+- **Background acrylic on a transient surface.** The window is the only glass layer. Sections inside are
+  separated by hairlines, never by their own translucent panels (no glass on glass).
+- **A light tint over the acrylic** keeps text legible on any wallpaper; it gets stronger under
+  `prefers-reduced-transparency`, and Windows itself switches acrylic to solid when transparency effects are
+  off, on battery saver, or when the window is inactive.
+- **No accent-coloured text on acrylic** (it fails contrast at 14 px). Green and red appear as small fills:
+  the culprit column, the step bar, the pass/fail markers.
+- **The window follows the system theme** (dark or light acrylic, `DWMWA_USE_IMMERSIVE_DARK_MODE`) and has
+  Windows 11 rounded corners.
+- **Layout for a narrow window:** one column, in the order you need it: status, culprit search, result, flags,
+  activity, limits. Stop is pinned at the bottom with the two shortcuts next to it.
+- **Shortcuts:** Ctrl+Alt+G shows or hides; Ctrl+Alt+Backspace stops the run from anywhere. Both use the native
+  `RegisterHotKey` API (no keyboard hook, no admin rights). A Start-menu shortcut carries the Ctrl+Alt+G hotkey,
+  so Grinlite starts from the keyboard when it is not running; a second launch toggles the running window.
+
+Screenshots from real runs on Windows 11: [fixed](img/desktop-fixed.png), [stopped by the kill shortcut](img/desktop-killed.png).
 
 ## The audit
 
@@ -44,9 +72,9 @@ taste/anti-slop skill's AI-tell list, Apple HIG restraint guidance, and UI/UX Pr
 | --- | --- | --- |
 | Green lamp with a radial gradient and a glow halo | Flat fills only | Glow and gradient are the most common AI-logo tells, and they collapse at small sizes |
 | Dark rounded-square "app icon" tile around every use | Tile only for the app icon; the mark stands alone | A tile is a container, not an identity |
-| A dot above a segmented smile (reads as an emoji face) | A sliced disc with one dropped slice | Friendly-bot faces are a cliché; the new shape says what the product does |
+| A dot above a segmented smile (reads as an emoji face) | A lens with the one displaced line (second attempt, a sliced disc, was replaced: it did not fit a glass app) | Friendly-bot faces are a cliché; the new shape says what the product does |
 | Five thin arc segments | Four solid slices with wide gaps | Thin parts disappeared at 32 px and below |
-| Hand-drawn monoline wordmark with a green dot on the "i" | Real typeface (Cabinet Grotesk Bold) as outlines | The hand-drawn letters looked amateur; the coloured i-dot is a common AI gimmick |
+| Hand-drawn monoline wordmark with a green dot on the "i" | Real typeface (now Satoshi Medium) as outlines | The hand-drawn letters looked amateur; the coloured i-dot is a common AI gimmick |
 
 ### Dashboard (build)
 

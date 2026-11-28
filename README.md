@@ -1,4 +1,4 @@
-<img src="brand/grinlite-lockup.svg" alt="Grinlite" height="56">
+<img src="brand/grinlite-lockup-glass.svg" alt="Grinlite" height="56">
 
 # Grinlite
 
@@ -55,6 +55,33 @@ The page follows your system's light or dark setting. Design notes and the audit
 
 Each demo copies a bundled project into a temporary folder, commits a green baseline, waits, then commits the
 breaking change as "a developer". Grinlite's watcher notices the new commit and runs unattended to the end.
+
+### The desktop app (Windows 11)
+
+Grinlite can run as a glass window that floats over your desktop, driven by system-wide shortcuts:
+
+```bash
+uv run grinlite desktop --demo regression     # or: --repo path/to/your/repo
+```
+
+| Shortcut | What it does |
+|---|---|
+| **Ctrl+Alt+Backspace** | Kill switch: stops the run now, from any app, even when the window is hidden (measured: 0.094 s) |
+| **Ctrl+Alt+G** | Show or hide the window |
+
+To start Grinlite with the keyboard when it isn't running, add a Start-menu shortcut once:
+
+```bash
+uv run grinlite install-shortcut --repo path/to/your/repo   # Ctrl+Alt+G now starts or shows Grinlite
+```
+
+The window uses Windows 11's acrylic material, so the desktop shows through it, blurred. On older Windows, or
+with transparency effects turned off, it falls back to a solid window with the same layout. Shortcuts can be
+changed with `--toggle-key` and `--kill-key`. Delete the shortcut from the Start menu to remove it.
+
+| Fixed and verified | Stopped by the kill shortcut |
+|---|---|
+| ![The glass window after a run: culprit search grid with the culprit column in green, and the result](docs/img/desktop-fixed.png) | ![The glass window after Ctrl+Alt+Backspace: stopped mid-search](docs/img/desktop-killed.png) |
 
 ### Scenarios (`uv run grinlite scenarios`)
 

@@ -189,6 +189,31 @@ def cmd_trap_pack(args) -> int:
     return 0
 
 
+def cmd_desktop(args) -> int:
+    from .desktop import run_desktop
+
+    settings = load_settings()
+    if bool(args.demo) == bool(args.repo):
+        raise SystemExit("Pass one of --demo SCENARIO or --repo PATH")
+    repo = Path(args.repo).resolve() if args.repo else None
+    if repo and not (repo / ".git").exists():
+        raise SystemExit(f"{repo} is not a git repository")
+    if settings.state_dir.joinpath("STOP").exists():
+        raise SystemExit("The kill switch is on (.grinlite/STOP). Run `grinlite resume` first.")
+    test_cmd = shlex.split(args.test_cmd, posix=os.name != "nt") if args.test_cmd else None
+    return run_desktop(settings, scenario=args.demo, repo=repo, test_cmd=test_cmd,
+                       toggle_key=args.toggle_key, kill_key=args.kill_key, delay=args.delay)
+
+
+def cmd_install_shortcut(args) -> int:
+    from .desktop import install_shortcut
+
+    target = ["--demo", args.demo] if args.demo else ["--repo", str(Path(args.repo).resolve())]
+    lnk = install_shortcut(target, hotkey=args.toggle_key)
+    console.print(f"Created {lnk}\nPress [bold]{args.toggle_key.replace('+', ' + ').title()}[/bold] anywhere to start or show Grinlite.")
+    return 0
+
+
 def cmd_kill(args) -> int:
     settings = load_settings()
     ks = KillSwitch(settings.state_dir)
@@ -250,6 +275,23 @@ def main(argv: list[str] | None = None) -> int:
     w.add_argument("--interval", type=float, default=2.0)
     w.add_argument("--dashboard", action="store_true")
     w.set_defaults(fn=cmd_watch)
+
+    dk = sub.add_parser("desktop", help="run with the glass desktop window and system-wide shortcuts")
+    src = dk.add_mutually_exclusive_group()
+    src.add_argument("--demo", help="run a bundled scenario")
+    src.add_argument("--repo", help="watch a local git repository")
+    dk.add_argument("--test-cmd", help="test command for --repo (default: python -m pytest -q)")
+    dk.add_argument("--toggle-key", default="ctrl+alt+g", help="show or hide the window (default ctrl+alt+g)")
+    dk.add_argument("--kill-key", default="ctrl+alt+backspace", help="kill switch (default ctrl+alt+backspace)")
+    dk.add_argument("--delay", type=float, default=6.0, help="seconds before the demo's breaking commit lands")
+    dk.set_defaults(fn=cmd_desktop)
+
+    sc_ = sub.add_parser("install-shortcut", help="Windows: Start-menu shortcut whose hotkey starts or shows Grinlite")
+    src2 = sc_.add_mutually_exclusive_group(required=True)
+    src2.add_argument("--demo")
+    src2.add_argument("--repo")
+    sc_.add_argument("--toggle-key", default="ctrl+alt+g")
+    sc_.set_defaults(fn=cmd_install_shortcut)
 
     k = sub.add_parser("kill", help="stop every running agent now (sticky until resume)")
     k.add_argument("--reason", default="")
