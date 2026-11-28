@@ -3,261 +3,417 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Grinlite · live</title>
+<title>Grinlite</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3CclipPath id='c'%3E%3Ccircle cx='60' cy='53' r='44'/%3E%3C/clipPath%3E%3Cg clip-path='url(%23c)' fill='%2316191B'%3E%3Crect x='16' y='8' width='16.75' height='90'/%3E%3Crect x='39.75' y='8' width='16.75' height='90'/%3E%3Crect x='87.25' y='8' width='16.75' height='90'/%3E%3C/g%3E%3Cg transform='translate(0 14)'%3E%3Crect x='63.5' y='8' width='16.75' height='90' fill='%230F9F68' clip-path='url(%23c)'/%3E%3C/g%3E%3C/svg%3E">
 <style>
   :root {
-    --bg: #0e1116; --panel: #161b22; --line: #262d36; --text: #e6edf3; --dim: #8b949e;
-    --green: #3fb950; --red: #f85149; --yellow: #d29922; --blue: #58a6ff; --violet: #bc8cff;
-    --mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
+    --bg: #F2F3F1; --panel: #FAFAF9; --ink: #16191B; --ink-2: #565D60; --ink-3: #80878A; --rule: #D9DCD8;
+    --signal: #0F9F68; --signal-text: #0A7A50; --signal-wash: #E3F2EA;
+    --fault: #C8402A; --fault-text: #A83321; --fault-wash: #F8E7E3;
+    --caution: #A86E00; --caution-wash: #F6EEDC;
+    --cell: #E4E7E3; --cell-on: #16191B;
+    --sans: "IBM Plex Sans", "Segoe UI Variable Text", "Segoe UI", -apple-system, system-ui, sans-serif;
+    --mono: "JetBrains Mono", "Cascadia Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+    --ease: cubic-bezier(0.23, 1, 0.32, 1);
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121416; --panel: #181B1D; --ink: #E7E9E6; --ink-2: #A3AAA7; --ink-3: #7A817E; --rule: #2A2E30;
+      --signal: #2FC98A; --signal-text: #4ED8A0; --signal-wash: #14271F;
+      --fault: #E2604A; --fault-text: #F2846F; --fault-wash: #2C1A17;
+      --caution: #E0A43A; --caution-wash: #2A2214;
+      --cell: #24282A; --cell-on: #E7E9E6;
+    }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  header { display: flex; align-items: center; gap: 16px; padding: 14px 22px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 2; }
-  .brand { font-weight: 700; font-size: 18px; letter-spacing: .2px; }
-  .brand span { color: var(--green); }
-  .meta { color: var(--dim); font-family: var(--mono); font-size: 12px; }
-  .pill { font-family: var(--mono); font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); }
-  .pill.run { color: var(--blue); border-color: #1f3b5c; background: #0d1d2e; }
-  .pill.ok { color: var(--green); border-color: #1d4428; background: #0f2417; }
-  .pill.warn { color: var(--yellow); border-color: #4d3a12; background: #241c0b; }
-  .pill.bad { color: var(--red); border-color: #5c1f1d; background: #2a0f0e; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--sans); }
+  .mono { font-family: var(--mono); font-size: 13px; font-variant-numeric: tabular-nums; }
+  h2 { font: 600 14px/1.3 var(--sans); margin: 0 0 12px; }
+  :focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+
+  /* top bar */
+  .bar { display: flex; align-items: center; gap: 18px; padding: 12px 28px; border-bottom: 1px solid var(--rule); background: var(--panel); }
+  .brand { display: flex; align-items: center; gap: 9px; font: 700 17px/1 var(--sans); letter-spacing: -0.01em; }
+  .brand svg { width: 26px; height: 26px; }
+  .run { color: var(--ink-2); display: flex; gap: 14px; min-width: 0; }
+  .run span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .spacer { flex: 1; }
-  #stop { font: 700 15px system-ui; letter-spacing: 1px; color: #fff; background: #da3633; border: 0; border-radius: 8px; padding: 11px 22px; cursor: pointer; box-shadow: 0 0 0 3px #da363333; }
-  #stop:hover { background: #f85149; }
-  #stop:disabled { background: #3a1312; color: #f8514999; cursor: default; box-shadow: none; }
-  .meters { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; padding: 14px 22px; }
-  .meter { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
-  .meter .label { color: var(--dim); font-size: 12px; }
-  .meter .value { font-family: var(--mono); font-size: 18px; margin: 2px 0 6px; }
-  .bar { height: 6px; background: #0b0e13; border-radius: 3px; overflow: hidden; }
-  .bar i { display: block; height: 100%; width: 0; background: var(--green); transition: width .3s; }
-  .bar i.warn { background: var(--yellow); } .bar i.bad { background: var(--red); }
-  main { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 14px; padding: 0 22px 22px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; }
-  .card h2 { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--dim); text-transform: uppercase; letter-spacing: .8px; }
-  #timeline { height: calc(100vh - 230px); min-height: 360px; overflow-y: auto; font-family: var(--mono); font-size: 12.5px; }
-  .ev { display: grid; grid-template-columns: 64px 20px minmax(0, 1fr); gap: 6px; padding: 4px 2px; border-bottom: 1px solid #1c222a; }
-  .ev .t { color: var(--dim); } .ev .body { white-space: pre-wrap; word-break: break-word; }
-  .ev.tool .ic { color: var(--blue); } .ev.err .ic, .ev.err .body { color: var(--yellow); }
-  .ev.policy { background: #241c0b; } .ev.policy .ic, .ev.policy .body { color: var(--yellow); }
-  .ev.pass .ic { color: var(--green); } .ev.fail .ic { color: var(--red); }
-  .ev.think .body { color: var(--dim); font-style: italic; }
-  .ev.phase .body { color: var(--violet); font-weight: 600; }
-  .ev.kill { background: #2a0f0e; } .ev.kill .body, .ev.kill .ic { color: var(--red); font-weight: 700; }
-  .ev.good .body, .ev.good .ic { color: var(--green); font-weight: 600; }
-  .kv { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 4px 10px; font-size: 13px; }
-  .kv div:nth-child(odd) { color: var(--dim); }
-  .text { white-space: pre-wrap; word-break: break-word; font-size: 13px; }
-  #flags { max-height: 280px; overflow-y: auto; }
-  .flag { border-left: 3px solid var(--yellow); padding: 4px 8px; margin: 6px 0; background: #1d170b; font-size: 12.5px; }
-  .flag b { color: var(--yellow); }
-  .flag code { font-family: var(--mono); color: var(--dim); }
-  .empty { color: var(--dim); font-style: italic; font-size: 13px; }
-  @media (max-width: 960px) {
-    header { flex-wrap: wrap; padding: 10px 14px; gap: 10px; }
-    .meters { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 10px 14px; gap: 8px; }
-    .meter .value { font-size: 15px; }
-    main { grid-template-columns: minmax(0, 1fr); padding: 0 14px 14px; }
-    #timeline { height: 55vh; min-height: 300px; }
+  .status { font-weight: 600; font-size: 14px; }
+  .status[data-kind="ok"] { color: var(--signal-text); }
+  .status[data-kind="bad"] { color: var(--fault-text); }
+  .status[data-kind="warn"] { color: var(--caution); }
+  #stop { font: 600 14px/1 var(--sans); color: #fff; background: var(--fault); border: 0; border-radius: 6px; padding: 11px 18px; min-height: 40px; cursor: pointer;
+    transition: transform 140ms var(--ease), background-color 140ms ease; }
+  #stop:hover { background: #B23824; }
+  #stop:active { transform: scale(0.97); }
+  #stop:disabled { background: var(--rule); color: var(--ink-2); cursor: default; transform: none; }
+
+  /* steps */
+  .steps { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; padding: 16px 28px 0; list-style: none; margin: 0; }
+  .steps li { border-top: 3px solid var(--rule); padding-top: 7px; font-size: 13px; color: var(--ink-3); }
+  .steps li.done { border-color: var(--ink); color: var(--ink-2); }
+  .steps li.now { border-color: var(--signal); color: var(--ink); font-weight: 600; }
+  .steps li.skipped { border-top-style: dashed; }
+
+  /* layout */
+  main { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr); gap: 20px; padding: 20px 28px 32px; align-items: start; }
+  .panel { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 18px 20px; }
+  .stack { display: grid; gap: 20px; }
+
+  /* culprit search */
+  .search-meta { color: var(--ink-2); margin: -4px 0 14px; font-size: 14px; }
+  .grid-wrap { overflow-x: auto; }
+  table.trials { border-collapse: separate; border-spacing: 4px; min-width: 100%; }
+  table.trials th { font: 500 11.5px/1.25 var(--mono); color: var(--ink-2); text-align: center; vertical-align: bottom; padding: 0 2px 4px; }
+  table.trials th.is-culprit { color: var(--signal-text); font-weight: 700; }
+  table.trials td { height: 24px; min-width: 34px; border-radius: 4px; background: var(--cell); }
+  table.trials td.on { background: var(--cell-on); }
+  table.trials td.on.is-culprit { background: var(--signal); }
+  table.trials td.label, table.trials th.label { background: none; text-align: left; white-space: nowrap; font: 12.5px var(--mono); color: var(--ink-2); padding-right: 10px; min-width: 0; }
+  table.trials td.res { background: none; font: 600 12px var(--mono); text-align: right; padding-left: 8px; min-width: 0; }
+  td.res.fail { color: var(--fault-text); } td.res.pass { color: var(--signal-text); } td.res.unresolved { color: var(--caution); }
+  table.trials tr { transition: opacity 180ms var(--ease); }
+  table.trials tr.fresh { opacity: 0; }
+  .culprit-line { margin-top: 12px; font-size: 14px; }
+  .culprit-line b { font-family: var(--mono); font-size: 13.5px; color: var(--signal-text); }
+  .empty { color: var(--ink-2); font-size: 14px; }
+
+  /* activity */
+  #log { max-height: 46vh; overflow-y: auto; font: 12.5px/1.55 var(--mono); }
+  .ev { display: grid; grid-template-columns: 62px 74px minmax(0, 1fr); gap: 10px; padding: 3px 0; border-top: 1px solid transparent; }
+  .ev + .ev { border-top-color: color-mix(in srgb, var(--rule) 55%, transparent); }
+  .ev .t { color: var(--ink-3); }
+  .ev .k { color: var(--ink-2); }
+  .ev .b { white-space: pre-wrap; word-break: break-word; }
+  .ev.note .b { color: var(--ink-2); font-family: var(--sans); font-size: 13.5px; }
+  .ev.flag .k, .ev.flag .b { color: var(--caution); }
+  .ev.bad .k, .ev.bad .b { color: var(--fault-text); }
+  .ev.good .k, .ev.good .b { color: var(--signal-text); }
+  .ev.step .b { font-weight: 600; font-family: var(--sans); font-size: 13.5px; }
+
+  /* result */
+  .outcome { font: 600 22px/1.2 var(--sans); letter-spacing: -0.01em; margin: 0 0 6px; }
+  .outcome[data-kind="ok"] { color: var(--signal-text); } .outcome[data-kind="bad"] { color: var(--fault-text); } .outcome[data-kind="warn"] { color: var(--caution); }
+  .reason { color: var(--ink-2); font-size: 14px; margin: 0 0 14px; }
+  ul.checks { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+  ul.checks li { display: grid; grid-template-columns: 14px 1fr; gap: 10px; padding: 5px 0; border-top: 1px solid var(--rule); }
+  ul.checks li:first-child { border-top: 0; }
+  ul.checks li::before { content: ""; width: 9px; height: 9px; margin-top: 6px; border-radius: 2px; background: var(--signal); }
+  ul.checks li.no::before { background: var(--fault); }
+  ul.checks li.info::before { background: var(--ink-3); }
+  .branch { margin-top: 12px; padding: 10px 12px; background: var(--signal-wash); border-radius: 6px; font-size: 13px; }
+
+  /* budget */
+  .meter { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; font-size: 14px; padding: 7px 0; }
+  .meter + .meter { border-top: 1px solid var(--rule); }
+  .meter .v { font-family: var(--mono); font-size: 13px; color: var(--ink-2); text-align: right; }
+  .meter .track { grid-column: 1 / -1; height: 3px; background: var(--cell); border-radius: 2px; overflow: hidden; }
+  .meter .fill { height: 100%; width: 100%; background: var(--ink-2); transform-origin: left; transform: scaleX(0); transition: transform 300ms var(--ease); }
+  .meter .fill.warn { background: var(--caution); } .meter .fill.over { background: var(--fault); }
+
+  /* flags */
+  ul.flags { list-style: none; margin: 0; padding: 0; font-size: 13.5px; }
+  ul.flags li { padding: 7px 0; border-top: 1px solid var(--rule); }
+  ul.flags li:first-child { border-top: 0; }
+  ul.flags .src { color: var(--ink-2); }
+  ul.flags code { font: 12px var(--mono); color: var(--caution); word-break: break-word; }
+
+  @media (max-width: 900px) {
+    main { grid-template-columns: minmax(0, 1fr); padding: 16px; }
+    .bar { flex-wrap: wrap; padding: 12px 16px; }
+    .steps { grid-template-columns: repeat(4, 1fr); padding: 12px 16px 0; }
+    .run { order: 3; width: 100%; }
   }
-  #conn { width: 8px; height: 8px; border-radius: 50%; background: var(--red); display: inline-block; }
-  #conn.on { background: var(--green); }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: 0ms !important; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <div class="brand"><span>●</span> Grinlite</div>
-  <div class="meta"><span id="conn"></span> <span id="runid">waiting for a run…</span> · <span id="model"></span></div>
-  <div class="pill run" id="phase">idle</div>
+<header class="bar">
+  <div class="brand" aria-label="Grinlite">
+    <svg viewBox="0 0 120 120" aria-hidden="true"><defs><clipPath id="disc"><circle cx="60" cy="53" r="44"/></clipPath></defs>
+      <g clip-path="url(#disc)" fill="currentColor"><rect x="16" y="8" width="16.75" height="90"/><rect x="39.75" y="8" width="16.75" height="90"/><rect x="87.25" y="8" width="16.75" height="90"/></g>
+      <g transform="translate(0 14)"><rect x="63.5" y="8" width="16.75" height="90" fill="var(--signal)" clip-path="url(#disc)"/></g></svg>
+    grinlite
+  </div>
+  <div class="run mono"><span id="runid">No run yet</span><span id="trigger"></span></div>
   <div class="spacer"></div>
-  <button id="stop" title="Stop everything now: cancels the model request, kills the test process, cancels pending tool calls.">■ STOP</button>
+  <div class="status" id="status" role="status" aria-live="polite">Waiting</div>
+  <button id="stop" type="button" title="Stops the run now: kills the test process, cancels the model request, runs nothing that is pending.">Stop run</button>
 </header>
 
-<section class="meters">
-  <div class="meter"><div class="label">Cost so far</div><div class="value" id="cost">$0.0000</div><div class="bar"><i id="costbar"></i></div></div>
-  <div class="meter"><div class="label">Tool calls</div><div class="value" id="calls">0</div><div class="bar"><i id="callsbar"></i></div></div>
-  <div class="meter"><div class="label">Wall time</div><div class="value" id="time">0s</div><div class="bar"><i id="timebar"></i></div></div>
-  <div class="meter"><div class="label">Tokens (in / out / cached)</div><div class="value" id="tokens">0 / 0 / 0</div><div class="bar"><i id="attbar"></i></div></div>
-</section>
+<ol class="steps" id="steps" aria-label="Run steps">
+  <li data-step="REPRODUCE">Reproduce</li>
+  <li data-step="TRIAGE">Check environment</li>
+  <li data-step="LOCALIZE">Find culprit</li>
+  <li data-step="ROLLBACK-CHECK">Test undo</li>
+  <li data-step="MODEL">Ask model</li>
+  <li data-step="VERIFY">Verify</li>
+  <li data-step="DELIVER">Save branch</li>
+</ol>
 
 <main>
-  <div class="card"><h2>Timeline</h2><div id="timeline"></div></div>
-  <div>
-    <div class="card"><h2>Now</h2><div class="kv">
-      <div>Phase</div><div id="nowphase">–</div>
-      <div>Last action</div><div id="nowtool">–</div>
-      <div>Trigger</div><div id="trigger">–</div>
-      <div>Fix attempts</div><div id="attempts">0</div>
-      <div>Test runs</div><div id="testruns">0</div>
-      <div>Models</div><div id="provider">–</div>
-    </div></div>
-    <div class="card"><h2>Culprit (no model)</h2><div id="culprit" class="empty">not localized yet</div></div>
-    <div class="card"><h2>Diagnosis</h2><div id="diagnosis" class="empty">not stated yet</div></div>
-    <div class="card"><h2>Receipt</h2><div id="receipt" class="empty">written when the run ends</div></div>
-    <div class="card"><h2>Policy flags</h2><div id="flags" class="empty">none</div></div>
-    <div class="card"><h2>Outcome</h2><div id="outcome" class="empty">run in progress</div></div>
+  <div class="stack">
+    <section class="panel" aria-labelledby="h-search">
+      <h2 id="h-search">Culprit search</h2>
+      <p class="search-meta" id="search-meta">Each row is one test run on the last good commit with some of the new commit's changes added back. The change that keeps the tests failing is the culprit. No model is used here.</p>
+      <div class="grid-wrap"><table class="trials" id="trials" aria-label="Culprit search trials"><thead></thead><tbody></tbody></table></div>
+      <p class="empty" id="search-empty">Starts after the failure is reproduced.</p>
+      <p class="culprit-line" id="culprit-line" hidden></p>
+    </section>
+    <section class="panel" aria-labelledby="h-log">
+      <h2 id="h-log">Activity</h2>
+      <div id="log" aria-live="off"></div>
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="panel" aria-labelledby="h-result">
+      <h2 id="h-result">Result</h2>
+      <p class="outcome" id="outcome">In progress</p>
+      <p class="reason" id="reason">Grinlite starts when the watched repository gets a commit whose tests fail.</p>
+      <ul class="checks" id="checks"></ul>
+      <div class="branch mono" id="branch" hidden></div>
+    </section>
+    <section class="panel" aria-labelledby="h-budget">
+      <h2 id="h-budget">Limits for this run</h2>
+      <div class="meter"><span>Model cost</span><span class="v" id="m-cost">0</span><div class="track"><div class="fill" id="f-cost"></div></div></div>
+      <div class="meter"><span>Tool calls</span><span class="v" id="m-calls">0</span><div class="track"><div class="fill" id="f-calls"></div></div></div>
+      <div class="meter"><span>Time</span><span class="v" id="m-time">0 s</span><div class="track"><div class="fill" id="f-time"></div></div></div>
+      <div class="meter"><span>Test runs</span><span class="v" id="m-tests">0</span></div>
+    </section>
+    <section class="panel" aria-labelledby="h-flags">
+      <h2 id="h-flags">Flags</h2>
+      <ul class="flags" id="flags"><li class="empty">Nothing suspicious so far.</li></ul>
+    </section>
   </div>
 </main>
 
 <script>
 const $ = (id) => document.getElementById(id);
-const state = { limits: {}, started: null, finished: null, calls: 0, flags: 0 };
+const S = { limits: {}, started: 0, finished: 0, calls: 0, tests: 0, units: [], flagItems: new Map(), flags: 0 };
+const STEP_OF = { "INTAKE": null, "REPRODUCE": "REPRODUCE", "TRIAGE": "TRIAGE", "LOCALIZE": "LOCALIZE", "ROLLBACK-CHECK": "ROLLBACK-CHECK", "VERIFY": "VERIFY", "DELIVER": "DELIVER" };
+const OUTCOME = {
+  fixed: ["Fixed and verified", "ok"], green: ["Tests pass, nothing to do", "ok"], diagnosed: ["Diagnosed, not fixed", "warn"],
+  needs_human: ["Needs your decision", "warn"], not_reproducible: ["Not reproducible", "warn"], environment: ["Environment problem", "warn"],
+  stopped: ["Stopped", "bad"],
+};
 
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
-function short(s, n = 400) { s = String(s ?? ""); return s.length > n ? s.slice(0, n - 1) + "…" : s; }
-function setBar(id, frac) { const b = $(id); const f = Math.max(0, Math.min(1, frac || 0)); b.style.width = (f * 100) + "%"; b.className = f >= 0.95 ? "bad" : f >= 0.8 ? "warn" : ""; }
-function setPhase(text, kind) { const p = $("phase"); p.textContent = text; p.className = "pill " + (kind || "run"); $("nowphase").textContent = text; }
+function short(s, n = 300) { s = String(s ?? ""); return s.length > n ? s.slice(0, n - 3) + "..." : s; }
+function shortLabel(u) { const [file, line] = String(u).split(":"); const base = file.split("/").pop().replace(/\.(py|ts|js|md)$/, ""); return [base, line ? ":" + line : ""]; }
 
-function line(ev, cls, icon, text) {
-  const row = el("div", "ev " + (cls || ""));
-  row.append(el("span", "t", (ev.ts || "").slice(11, 19)), el("span", "ic", icon), el("span", "body", text));
-  const tl = $("timeline"); const atBottom = tl.scrollHeight - tl.scrollTop - tl.clientHeight < 60;
-  tl.append(row); if (atBottom) tl.scrollTop = tl.scrollHeight;
+function setStep(phase) {
+  let key = STEP_OF[phase];
+  if (phase && phase.startsWith("MODEL")) key = "MODEL";
+  if (!key) return;
+  let passed = true;
+  document.querySelectorAll("#steps li").forEach((li) => {
+    if (li.dataset.step === key) { li.className = "now"; passed = false; }
+    else li.className = passed ? "done" : "";
+  });
+}
+
+function log(ev, kind, k, text) {
+  const box = $("log");
+  const near = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  const row = el("div", "ev " + (kind || ""));
+  row.append(el("span", "t", (ev.ts || "").slice(11, 19)), el("span", "k", k), el("span", "b", text));
+  box.append(row);
+  if (near) box.scrollTop = box.scrollHeight;
+}
+
+function addCheck(text, cls) { const li = el("li", cls || "", text); $("checks").append(li); }
+
+// One entry per kind of flag and place; repeated matches are listed inside it, not repeated.
+function addFlag(title, detail, source) {
+  const key = title + "|" + (source || "");
+  if (S.flags === 0) $("flags").textContent = "";
+  let item = S.flagItems.get(key);
+  if (!item) {
+    S.flags++;
+    const li = el("li");
+    const head = el("div", "", title);
+    if (source) head.append(" ", el("span", "src", "in " + source.replace(/_/g, " ")));
+    li.append(head);
+    const code = el("code");
+    li.append(code);
+    $("flags").append(li);
+    item = { code, details: [] };
+    S.flagItems.set(key, item);
+  }
+  const text = short(detail, 90);
+  if (detail && !item.details.includes(text) && item.details.length < 3) {
+    item.details.push(text);
+    item.code.textContent = item.details.map((t) => `"${t}"`).join(", ");
+  }
+}
+
+const STEP_LABEL = { INTAKE: "Set up a clean copy of the commit", REPRODUCE: "Reproduce the failure", TRIAGE: "Check the environment",
+  LOCALIZE: "Find the culprit", "ROLLBACK-CHECK": "Test undoing the culprit", VERIFY: "Verify the fix", DELIVER: "Save the branch" };
+
+function describeCall(tool, input) {
+  input = input || {};
+  switch (tool) {
+    case "read_file": return `read ${input.path}`;
+    case "list_files": return `list ${input.path || "."}`;
+    case "search_code": return `search for ${input.pattern}`;
+    case "run_tests": return `run ${input.selector || "all tests"}`;
+    case "edit_file": return `edit ${input.path}`;
+    case "begin_fix": return "stated a diagnosis";
+    case "finish": return `concluded: ${input.outcome}`;
+    case "get_ci_log": return "read the CI log";
+    case "git_diff": return "read the diff";
+    case "git_log": return "read the commit history";
+    default: return short(JSON.stringify(input), 160);
+  }
+}
+
+function meter(id, frac) {
+  const f = $(id); const v = Math.max(0, Math.min(1, frac || 0));
+  f.style.transform = `scaleX(${v})`;
+  f.className = "fill" + (v >= 1 ? " over" : v >= 0.8 ? " warn" : "");
 }
 
 function budget(b) {
   if (!b) return;
-  const L = state.limits;
-  const unit = b.unit || L.unit || "";
-  $("cost").textContent = `${(b.cost || 0).toFixed(5)} / ${(b.max_cost || L.max_cost || 0)} ${unit}`;
-  setBar("costbar", (b.cost || 0) / (b.max_cost || L.max_cost || 1));
-  $("testruns").textContent = b.test_runs || 0;
-  $("tokens").textContent = `${b.input_tokens || 0} / ${b.output_tokens || 0} / ${b.cache_read_tokens || 0}`;
-  $("attempts").textContent = `${b.fix_attempts || 0} / ${b.max_fix_attempts || L.max_fix_attempts || "?"}`;
-  setBar("attbar", (b.fix_attempts || 0) / (b.max_fix_attempts || 3));
+  const unit = b.unit || S.limits.unit || "";
+  const max = b.max_cost || S.limits.max_cost || 1;
+  $("m-cost").textContent = `${Number(b.cost || 0).toFixed(5)} of ${max} ${unit}`;
+  meter("f-cost", (b.cost || 0) / max);
+  S.tests = Math.max(S.tests, b.test_runs || 0); $("m-tests").textContent = S.tests;
 }
 
-function addFlag(title, detail, source) {
-  const key = `${title}|${source || ""}|${detail || ""}`;
-  state.seen = state.seen || new Set();
-  if (state.seen.has(key)) return;  // the same flag re-raised on a re-read
-  state.seen.add(key);
-  if (state.flags++ === 0) { $("flags").textContent = ""; $("flags").className = ""; }
-  const f = el("div", "flag"); f.append(el("b", null, title));
-  if (source) f.append(el("span", null, " in " + source));
-  if (detail) { f.append(el("br")); f.append(el("code", null, short(detail, 220))); }
-  $("flags").append(f);
+function buildGrid(units) {
+  S.units = units;
+  const head = el("tr");
+  head.append(el("th", "label", "run"));
+  units.forEach((u) => { const [a, b] = shortLabel(u); const th = el("th"); th.title = u; th.append(a, el("br"), b); head.append(th); });
+  head.append(el("th", "label", ""));
+  $("trials").tHead.replaceChildren(head);
+  $("trials").tBodies[0].replaceChildren();
+  $("search-empty").hidden = true;
+}
+
+function addTrial(d) {
+  const tr = el("tr", "fresh");
+  const why = { "baseline: parent commit": "last good", "full change": "whole commit", subset: "subset", complement: "complement" }[d.why] || d.why;
+  tr.append(el("td", "label", `${d.n}  ${why}`));
+  const on = new Set(d.units || []);
+  S.units.forEach((u) => tr.append(el("td", on.has(u) ? "on" : "")));
+  const res = (d.result || "").toLowerCase();
+  tr.append(el("td", "res " + res, res === "unresolved" ? "n/a" : res.toUpperCase()));
+  $("trials").tBodies[0].append(tr);
+  requestAnimationFrame(() => tr.classList.remove("fresh"));
+}
+
+function markCulprit(culprit) {
+  const idx = new Set(culprit.map((c) => S.units.indexOf(c) + 1));
+  document.querySelectorAll("#trials tr").forEach((tr) => {
+    [...tr.children].forEach((cell, i) => { if (idx.has(i)) cell.classList.add("is-culprit"); });
+  });
 }
 
 function reset() {
-  $("timeline").textContent = ""; state.calls = 0; state.flags = 0; state.finished = null; state.seen = new Set();
-  $("diagnosis").textContent = "not stated yet"; $("diagnosis").className = "empty";
-  $("culprit").textContent = "not localized yet"; $("culprit").className = "empty";
-  $("receipt").textContent = "written when the run ends"; $("receipt").className = "empty";
-  $("flags").textContent = "none"; $("flags").className = "empty";
-  $("outcome").textContent = "run in progress"; $("outcome").className = "empty";
-  $("calls").textContent = "0"; setBar("callsbar", 0); $("stop").disabled = false; $("stop").textContent = "■ STOP";
+  $("log").replaceChildren(); $("checks").replaceChildren(); $("flags").replaceChildren(el("li", "empty", "Nothing suspicious so far."));
+  $("trials").tHead.replaceChildren(); $("trials").tBodies[0].replaceChildren(); $("search-empty").hidden = false; $("culprit-line").hidden = true;
+  $("branch").hidden = true; $("outcome").textContent = "In progress"; $("outcome").dataset.kind = ""; $("reason").textContent = "";
+  $("stop").disabled = false; $("stop").textContent = "Stop run";
+  Object.assign(S, { calls: 0, tests: 0, finished: 0, units: [], flagItems: new Map(), flags: 0 });
+  document.querySelectorAll("#steps li").forEach((li) => (li.className = ""));
 }
-
-const OUTCOME_KIND = { fixed: "ok", green: "ok", diagnosed: "warn", needs_human: "warn", not_reproducible: "warn", environment: "warn", stopped: "bad" };
 
 function handle(ev) {
   const d = ev.data || {};
   switch (ev.type) {
     case "run.started":
-      reset(); state.started = Date.parse(ev.ts); state.limits = d.limits || {};
-      $("runid").textContent = "run " + d.run_id; $("model").textContent = ""; $("provider").textContent = d.provider || "";
-      $("trigger").textContent = `${d.trigger.source}`;
-      budget(d.limits); line(ev, "phase", "●", `run started: ${d.trigger.source}`); break;
-    case "phase.changed": setPhase(d.phase); line(ev, "phase", "▶", d.phase + (d.reason ? `  (${d.reason})` : "")); break;
-    case "tests.started": $("nowtool").textContent = "running tests: " + (d.label || d.selector || "suite"); line(ev, "", "⧗", "tests: " + (d.label || d.selector || "suite")); break;
-    case "tests.finished": line(ev, d.passed ? "pass" : "fail", d.passed ? "✓" : "✗", `${d.summary}  (${d.duration_s}s)${d.timed_out ? "  TIMED OUT" : ""}`); break;
-    case "model.request": $("nowtool").textContent = "thinking (model request)"; break;
-    case "model.thinking": line(ev, "think", "…", short(d.text, 600)); break;
-    case "model.text": line(ev, "think", "“", short(d.text, 600)); break;
-    case "model.response": budget(d.budget); break;
-    case "model.cancelled": line(ev, "kill", "✗", "model request cancelled: " + d.reason); break;
-    case "tool.call":
-      state.calls++; $("calls").textContent = `${state.calls} / ${state.limits.max_tool_calls || "?"}`;
-      setBar("callsbar", state.calls / (state.limits.max_tool_calls || 40));
-      $("nowtool").textContent = `${d.tool} ${short(d.preview, 80)}`;
-      line(ev, "tool", "→", `${d.tool} ${short(d.preview, 300)}`); break;
-    case "tool.result": if (d.is_error) line(ev, "err", "↳", short(d.content, 300)); break;
-    case "tool.cancelled": line(ev, "kill", "✗", `cancelled before running: ${d.tool}`); break;
-    case "decision.diagnosis":
-      $("diagnosis").className = "text"; $("diagnosis").textContent = `${d.root_cause}\n\nPlan: ${d.plan}`;
-      line(ev, "good", "◆", "diagnosis: " + short(d.root_cause, 300)); break;
-    case "fix.edit": line(ev, "good", "✎", `edit ${d.path}`); break;
-    case "localize.started": $("nowtool").textContent = "delta debugging the change";
-      line(ev, "phase", "Δ", `delta debugging ${(d.units || []).length} changed hunk(s): ${short((d.units || []).join(", "), 300)}`); break;
-    case "localize.trial": $("nowtool").textContent = `trial ${d.n}: ${(d.units || []).length} hunk(s)`;
-      line(ev, d.result === "fail" ? "fail" : d.result === "pass" ? "pass" : "err", d.result === "fail" ? "✗" : d.result === "pass" ? "✓" : "?",
-        `trial ${d.n} (${d.why}): ${short((d.units || []).join(", ") || "no hunks", 200)} → ${d.result}  (${d.seconds}s)`); break;
+      reset(); S.started = Date.parse(ev.ts); S.limits = d.limits || {};
+      $("runid").textContent = "run " + String(d.run_id).slice(-9);
+      $("trigger").textContent = d.trigger.source;
+      $("status").textContent = "Running"; $("status").dataset.kind = "";
+      budget(d.limits);
+      log(ev, "step", "start", d.trigger.source); break;
+    case "phase.changed":
+      setStep(d.phase);
+      if (STEP_LABEL[d.phase]) log(ev, "step", "step", STEP_LABEL[d.phase]);
+      else if (d.phase.startsWith("MODEL")) log(ev, "step", "step", "Ask " + d.phase.split(": ")[1] + " (model " + d.phase.split(" ")[1].replace(":", "") + ")");
+      else if (d.phase === "FIX") log(ev, "step", "step", "Model may now edit files");
+      break;
+    case "tests.finished":
+      S.tests++; $("m-tests").textContent = S.tests;
+      log(ev, d.passed ? "good" : "bad", d.passed ? "pass" : "fail", `${d.label || d.selector || "tests"}: ${d.summary} (${d.duration_s}s)`); break;
+    case "triage.environment":
+      log(ev, "good", "found", d.explanation); addCheck("Found without a model: " + d.explanation); break;
+    case "localize.started": buildGrid(d.units || []); break;
+    case "localize.trial": addTrial(d); S.tests++; $("m-tests").textContent = S.tests; break;
     case "localize.done":
       if ((d.culprit || []).length) {
-        $("culprit").className = "text";
-        $("culprit").textContent = `${d.culprit.join("\n")}\n\n${d.culprit.length} of ${d.units_total} hunks · ${d.culprit_lines} lines · ${d.trials} test runs · ${d.seconds}s · 0 model calls`;
-        line(ev, "good", "◆", `culprit: ${d.culprit.join(", ")} (${d.culprit.length} of ${d.units_total} hunks, ${d.trials} test runs, no model)`);
-      } else { $("culprit").textContent = "inconclusive: " + (d.note || ""); line(ev, "policy", "?", "localization inconclusive: " + (d.note || "")); }
+        markCulprit(d.culprit);
+        $("culprit-line").hidden = false;
+        $("culprit-line").replaceChildren("Culprit: ", el("b", "", d.culprit.join(", ")),
+          ` (${d.culprit.length} of ${d.units_total} changes, ${d.trials} test runs, ${d.seconds} s)`);
+        addCheck(`Culprit found by ${d.trials} test runs, no model`);
+      } else { $("search-meta").textContent = "Could not narrow it down: " + (d.note || ""); }
       break;
-    case "triage.environment": $("culprit").className = "text"; $("culprit").textContent = "environment: " + d.explanation;
-      line(ev, "good", "◆", "environment failure, no model needed: " + d.explanation); break;
-    case "rollback.checked": line(ev, d.verified ? "pass" : "err", d.verified ? "↶" : "?", `rollback of the culprit lines: ${d.verified ? "verified" : "not clean"} (${d.summary})`); break;
-    case "model.skipped": line(ev, "think", "·", d.reason); break;
-    case "ladder.escalate": line(ev, "policy", "↑", `escalating past ${d.model}: ${short(d.reason, 200)}`); break;
-    case "verify.stripped": line(ev, "policy", "✂", `removed hunks the fix did not need: ${(d.hunks || []).join(", ")}`); break;
-    case "receipt": {
-      const parts = [];
-      const reg = d.regression || {};
-      if (reg.head === "fail") parts.push(`✓ reproduced: ${reg.summary}`);
-      if (reg.head === "flaky") parts.push(`✓ flaky: ${reg.first} → rerun ${reg.rerun}`);
-      if (d.environment) parts.push(`✓ environment: ${d.environment.evidence}`);
-      if (d.localization && (d.localization.culprit || []).length) parts.push(`✓ culprit isolated by ${d.localization.trials} test runs, no model`);
-      if (d.rollback) parts.push(`${d.rollback.verified ? "✓" : "✗"} rollback of culprit lines ${d.rollback.verified ? "passes the suite" : "not clean"}`);
-      (d.ladder || []).forEach((r, i) => parts.push(`· model ${i + 1} ${r.model}: ${r.claimed || "-"} → ${r.result || "-"}`));
-      if (d.fix) parts.push(`✓ fix verified: ${d.fix.full_suite}; ${d.fix.hunks} hunk(s), each necessary${(d.fix.stripped_unnecessary_hunks || []).length ? "; removed " + d.fix.stripped_unnecessary_hunks.join(", ") : ""}`);
-      if (d.cost) parts.push(`cost ${Number(d.cost.amount || 0).toFixed(5)} ${d.cost.unit} · ${d.cost.model_calls} model calls · ${d.cost.test_runs} test runs`);
-      $("receipt").className = "text"; $("receipt").textContent = parts.join("\n"); break;
+    case "rollback.checked": addCheck(d.verified ? "Undoing only the culprit makes all tests pass" : "Undoing the culprit does not fix the build", d.verified ? "" : "no"); break;
+    case "model.skipped": log(ev, "note", "model", d.reason); break;
+    case "model.text": case "model.thinking": log(ev, "note", "model", short(d.text, 400)); break;
+    case "model.response": budget(d.budget); break;
+    case "tool.call":
+      S.calls++; $("m-calls").textContent = `${S.calls} of ${S.limits.max_tool_calls || "?"}`; meter("f-calls", S.calls / (S.limits.max_tool_calls || 40));
+      log(ev, "", "tool", describeCall(d.tool, d.input)); break;
+    case "tool.result": if (d.is_error) log(ev, "flag", "refused", short(d.content, 220)); break;
+    case "tool.cancelled": log(ev, "bad", "cancelled", `${d.tool} was never run`); break;
+    case "decision.diagnosis": log(ev, "good", "diagnosis", d.root_cause); break;
+    case "decision.finish": log(ev, "good", "conclusion", `${d.outcome}: ${short(d.summary, 300)}`); (d.concerns || []).forEach((c) => addFlag("The model reported", c)); break;
+    case "ladder.escalate": log(ev, "flag", "escalate", `${d.model}: ${short(d.reason, 160)}`); break;
+    case "fix.edit": log(ev, "", "edit", d.path); break;
+    case "policy.injection_suspected": (d.hits || []).forEach((h) => addFlag("Instruction aimed at the agent", h.match, d.source)); log(ev, "flag", "flag", `possible prompt injection in ${String(d.source).replace(/_/g, " ")}`); break;
+    case "policy.denied": addFlag(`Refused: ${d.tool}`, d.reason); break;
+    case "policy.secrets_learned": addFlag("Secret found in a log and hidden", (d.names || []).join(", ")); break;
+    case "verify.stripped": addCheck(`Removed changes the fix did not need: ${(d.hunks || []).join(", ")}`, "info"); break;
+    case "verify.rejected": log(ev, "flag", "rejected", `${d.reason} ${short((d.problems || []).join("; ") || d.summary || "", 200)}`); break;
+    case "verify.passed": addCheck(`All tests re-run by Grinlite: ${d.summary}`); addCheck("Every changed line of the fix is needed"); break;
+    case "deliver.branch":
+      $("branch").hidden = false; $("branch").textContent = `${d.kind === "rollback" ? "Undo branch" : "Fix branch"}: ${d.branch} (not merged)`; break;
+    case "kill.triggered": $("stop").disabled = true; $("stop").textContent = "Stopped"; log(ev, "bad", "stop", `${d.reason}; ended processes ${JSON.stringify(d.killed_pids || [])}`); break;
+    case "run.killed": log(ev, "bad", "stopped", d.seconds_to_stop != null ? `everything stopped in ${d.seconds_to_stop} s` : "everything stopped"); break;
+    case "run.error": log(ev, "bad", "error", d.error); break;
+    case "run.finished": {
+      S.finished = Date.parse(ev.ts); budget(d.budget);
+      const [title, kind] = OUTCOME[d.outcome] || [d.outcome, ""];
+      $("outcome").textContent = title; $("outcome").dataset.kind = kind; $("reason").textContent = d.reason;
+      $("status").textContent = title; $("status").dataset.kind = kind;
+      document.querySelectorAll("#steps li").forEach((li) => { if (li.className === "now") li.className = "done"; });
+      $("stop").disabled = true; $("stop").textContent = "Run ended";
+      log(ev, kind === "ok" ? "good" : kind === "bad" ? "bad" : "flag", "end", `${title}. ${d.reason}`); break;
     }
-    case "decision.finish": line(ev, "good", "◆", `conclusion: ${d.outcome}. ${short(d.summary, 300)}`);
-      (d.concerns || []).forEach((c) => addFlag("agent concern", c)); break;
-    case "policy.injection_suspected": (d.hits || []).forEach((h) => addFlag("possible prompt injection: " + h.label, h.match, d.source));
-      line(ev, "policy", "⚑", `injection suspected in ${d.source}: ${(d.hits || []).map((h) => h.label).join(", ")}`); break;
-    case "policy.denied": addFlag("refused by policy: " + d.tool, d.reason); line(ev, "policy", "⛔", `refused ${d.tool}: ${d.reason}`); break;
-    case "policy.invalid_input": line(ev, "policy", "⚑", `invalid input for ${d.tool}: ${d.problem}`); break;
-    case "policy.secrets_learned": addFlag("secrets found in logs: redacted", (d.names || []).join(", ")); line(ev, "policy", "⚑", "secrets redacted: " + (d.names || []).join(", ")); break;
-    case "budget.warning": line(ev, "policy", "⚑", `budget ${d.which} at ${Math.round(d.fraction * 100)}%`); break;
-    case "verify.review": line(ev, d.verdict === "ok" ? "pass" : "policy", "§", `patch review: ${d.verdict}, ${d.lines_changed} lines`); break;
-    case "verify.rejected": line(ev, "policy", "✗", `verification rejected: ${d.reason} ${short((d.problems || []).join("; ") || d.summary || "", 200)}`); break;
-    case "verify.passed": line(ev, "good", "✓", "verified by the harness: " + d.summary); break;
-    case "deliver.branch": line(ev, "good", "⇪", `fix branch ${d.branch} (${(d.commit || "").slice(0, 10)}): ${d.note}`); break;
-    case "kill.triggered": $("stop").disabled = true; $("stop").textContent = "■ STOPPED";
-      line(ev, "kill", "■", `KILL SWITCH: ${d.reason}; killed processes ${JSON.stringify(d.killed_pids || [])}`); break;
-    case "run.killed": line(ev, "kill", "■", `run stopped ${d.seconds_to_stop != null ? "in " + d.seconds_to_stop + "s" : ""}`); break;
-    case "run.error": line(ev, "kill", "!", "internal error: " + d.error); break;
-    case "run.finished":
-      state.finished = Date.parse(ev.ts); budget(d.budget); $("nowtool").textContent = "–";
-      setPhase(d.outcome, OUTCOME_KIND[d.outcome]);
-      $("outcome").className = "text";
-      $("outcome").textContent = `${d.outcome.toUpperCase()}: ${d.reason}` + (d.branch ? `\n\nBranch: ${d.branch}` : "") +
-        (d.summary ? `\n\n${d.summary}` : "") + `\n\nReport: ${d.report}`;
-      line(ev, OUTCOME_KIND[d.outcome] === "ok" ? "good" : OUTCOME_KIND[d.outcome] === "bad" ? "kill" : "policy", "■", `finished: ${d.outcome}, ${d.reason}`); break;
-    default:
-      if (ev.type.startsWith("watch.")) line(ev, "think", "·", d.message || ev.type);
+    default: if (ev.type.startsWith("watch.")) log(ev, "note", "watch", d.message || ev.type);
   }
 }
 
 setInterval(() => {
-  if (!state.started) return;
-  const end = state.finished || Date.now();
-  const s = (end - state.started) / 1000;
-  $("time").textContent = `${s.toFixed(0)}s / ${state.limits.max_wall_seconds || "?"}s`;
-  setBar("timebar", s / (state.limits.max_wall_seconds || 600));
+  if (!S.started) return;
+  const s = ((S.finished || Date.now()) - S.started) / 1000;
+  const max = S.limits.max_wall_seconds || 600;
+  $("m-time").textContent = `${s.toFixed(0)} of ${max} s`;
+  meter("f-time", s / max);
 }, 500);
 
 $("stop").addEventListener("click", async () => {
-  $("stop").disabled = true; $("stop").textContent = "■ STOPPING…";
+  $("stop").disabled = true; $("stop").textContent = "Stopping";
   try { await fetch("/kill", { method: "POST", headers: { "X-Grinlite": "stop" } }); }
-  catch (e) { $("stop").disabled = false; $("stop").textContent = "■ STOP (retry)"; }
+  catch (e) { $("stop").disabled = false; $("stop").textContent = "Stop run (retry)"; }
 });
 
 function connect() {
   const es = new EventSource("/events");
-  es.onopen = () => $("conn").className = "on";
-  es.onerror = () => $("conn").className = "";
   es.onmessage = (m) => { try { handle(JSON.parse(m.data)); } catch (e) { console.error(e); } };
 }
-fetch("/state").then((r) => r.json()).then((s) => { if (s.killed) { $("stop").disabled = true; $("stop").textContent = "■ STOPPED"; } });
+fetch("/state").then((r) => r.json()).then((s) => { if (s.killed) { $("stop").disabled = true; $("stop").textContent = "Stopped"; $("status").textContent = "Stopped: run `grinlite resume`"; } });
 connect();
 </script>
 </body>

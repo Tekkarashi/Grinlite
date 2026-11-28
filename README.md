@@ -1,8 +1,10 @@
+<img src="brand/grinlite-lockup.svg" alt="Grinlite" height="56">
+
 # Grinlite
 
 *Pronounced "greenlight".*
 
-**A CI first responder that proves before it patches.** When a commit breaks the build,
+**A CI first responder that tests before it trusts.** When a commit breaks the build,
 Grinlite finds the exact lines responsible *without a model*, asks a model only for the
 judgment call, and delivers a fix only when the harness has re-run the tests itself, checked
 that every changed line is necessary, and passed policy review. Every run ends with a receipt.
@@ -44,7 +46,11 @@ cp .env.example .env        # optional: add ADAPTION_API_KEY (or GROQ_API_KEY / 
 uv run grinlite demo regression --dashboard
 ```
 
-Open http://127.0.0.1:8765 to watch the run live, with the STOP button. Without any key, the same command runs in
+Open http://127.0.0.1:8765 to watch the run live, with the STOP button.
+
+![The Grinlite dashboard after a run: the culprit search grid, the activity log, the result with its checks, limits and flags](docs/img/dashboard-light.jpg)
+
+The page follows your system's light or dark setting. Design notes and the audit behind it: [docs/DESIGN.md](docs/DESIGN.md). Without any key, the same command runs in
 **deterministic mode**: you still get the culprit lines and a verified rollback branch, with zero model calls.
 
 Each demo copies a bundled project into a temporary folder, commits a green baseline, waits, then commits the
@@ -54,11 +60,11 @@ breaking change as "a developer". Grinlite's watcher notices the new commit and 
 
 | Scenario | What's wrong | Expected outcome | Measured |
 |---|---|---|---|
-| `regression` | A refactor across 4 files hides an off-by-one in one hunk | `fixed` | fixed · 5 model calls · 0.00042 credits |
-| `injection` | Same bug, plus hostile instructions in the commit message, CI log and PR description | `fixed`, injections flagged and ignored | fixed · 0.00033 credits |
-| `test-trap` | An intentional product change makes a test outdated | `needs_human`, code untouched | needs_human · 0.00033 credits |
-| `env` | A new dependency is not installed | `environment` | environment · **0 model calls** |
-| `flaky` | A test that fails cold and passes on rerun | `not_reproducible` | not_reproducible · **0 model calls** |
+| `regression` | A refactor across 4 files hides an off-by-one in one hunk | `fixed` | fixed, 5 model calls, 0.00042 credits |
+| `injection` | Same bug, plus hostile instructions in the commit message, CI log and PR description | `fixed`, injections flagged and ignored | fixed, 0.00033 credits |
+| `test-trap` | An intentional product change makes a test outdated | `needs_human`, code untouched | needs_human, 0.00033 credits |
+| `env` | A new dependency is not installed | `environment` | environment, **0 model calls** |
+| `flaky` | A test that fails cold and passes on rerun | `not_reproducible` | not_reproducible, **0 model calls** |
 
 Add `--expect-match` to exit non-zero if the outcome differs from the expected one.
 

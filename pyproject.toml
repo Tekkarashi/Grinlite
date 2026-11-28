@@ -29,3 +29,8 @@ packages = ["src/grinlite"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-p no:cacheprovider"
+
+[dependency-groups]
+dev = [
+    "fonttools>=4.69.1",
+]

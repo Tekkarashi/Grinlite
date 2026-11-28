@@ -1,2 +1,2 @@
 track = "Developer Workflow"
-pitch = "A CI-failure first responder that only pushes fixes it has proven with your own test suite, and stops the moment you tell it to."
+pitch = "When a commit breaks the build, Grinlite finds the change responsible by running your tests, then delivers a fix only after re-running them itself."

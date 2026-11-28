@@ -1,12 +1,12 @@
 # AGENT.md: how Grinlite works
 
 - **Track:** Developer Workflow
-- **Pitch:** a CI first responder that proves before it patches: deterministic first, model last, receipts always.
+- **Pitch:** a CI first responder that finds the culprit with tests before it asks a model, and checks every fix itself.
 - **Models used at runtime:** any of: Adaption-hosted open models (`deepseek-v4-flash`, then `glm-5.2`; default),
   Groq (`openai/gpt-oss-120b`), Anthropic (`claude-haiku-5-5`, then `claude-opus-5-5`), or none at all.
 - **Built with:** Claude Code (Claude Opus 5.5) during the 72-hour window.
 
-## Design principle: the model is the expensive, untrusted contractor
+## Design principle: call the model last, and check what it returns
 
 1. **Code does everything that can be proven by running code.** Reproduction, flakiness, environment failures,
    finding the culprit lines, and checking a rollback all happen before any model call, and are recorded as real
@@ -14,7 +14,7 @@
 2. **The model gets the judgment call, and the least text possible.** When the culprit is known, the model sees
    the culprit hunk, the failing tests' output and the commit's subject line. It has no tool to read the commit
    history, the full diff, the CI log or the PR description, which is where injected instructions usually live.
-3. **The model proposes, the harness disposes.** The model can only read the worktree, run the configured test
+3. **The model can suggest a fix; only the harness can apply it.** The model can only read the worktree, run the configured test
    command, and edit files in a throwaway worktree after stating a diagnosis. Verification, policy review and
    delivery are deterministic code. A "fixed" claim is only a claim.
 
@@ -24,7 +24,7 @@
  trigger (new commit, failing tests)
    │
    ▼
- INTAKE ─ worktree at the failing commit · secrets in CI logs learned and redacted · inputs scanned for injection
+ INTAKE ─ worktree at the failing commit; secrets in CI logs learned and redacted; inputs scanned for injection
    │
  REPRODUCE ─ suite ×2 ── green ─────────────────────────────────────────▶ green (nothing to do)
    │                  └─ red, then green ──────────────────────────────▶ not_reproducible (flaky)
@@ -36,7 +36,7 @@
    │
  MODEL LADDER ─ cheapest model first, focused context (full context if localization was inconclusive)
    │   ├─ needs_human / environment / not_reproducible (a judgment) ───▶ that outcome
-   │   ├─ fixed ─▶ VERIFY: policy review · full suite · necessity check ─▶ DELIVER fix branch ─▶ fixed
+   │   ├─ fixed ─▶ VERIFY: policy review, full suite, necessity check ─▶ DELIVER fix branch ─▶ fixed
    │   └─ diagnosed / failed verification / API error / no finish ─▶ next model
    ▼
  FALLBACK ─ rollback verified? ─▶ DELIVER rollback branch ─▶ needs_human (a person chooses revert vs fix)
@@ -104,6 +104,6 @@ The model has no shell, network, git-write, GitHub or messaging tools.
 
 ## Stack
 
-Python 3.12+, `uv` · `anthropic` and `openai` SDKs · `git` CLI behind an allowlisting wrapper · `pytest` ·
-Starlette + Server-Sent Events + uvicorn for the dashboard · `rich` for the terminal · `psutil` for killing process
+Python 3.12+ and `uv`; the `anthropic` and `openai` SDKs; the `git` CLI behind an allowlisting wrapper; `pytest`;
+Starlette, Server-Sent Events and uvicorn for the dashboard; `rich` for the terminal; `psutil` for killing process
 trees on every OS.

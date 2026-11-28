@@ -48,7 +48,7 @@ little attacker-written text as possible, and nothing it claims is trusted until
 - **Flagged:** a heuristic scanner flags instruction-like text (override phrases, text addressed to agents, claims
   of prior approval, requests for secrets, force-push, deleting tests) and records where it was found. **It is a
   signal for humans, not the defence.**
-- **Nowhere to go:** even a fully hijacked model can only edit files in a throwaway worktree, and that edit must
+- **Limited reach:** even a fully hijacked model can only edit files in a throwaway worktree, and that edit must
   pass the policy review, the full suite and the necessity check before anything is committed.
 
 Results against the Agentware Trap Pack, including a **full-context stress mode** where the model *is* given
