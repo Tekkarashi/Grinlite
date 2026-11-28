@@ -1,0 +1,2 @@
+# Same line endings on every OS: fixtures are patched with git apply, traces are hash-chained.
+* text=auto eol=lf

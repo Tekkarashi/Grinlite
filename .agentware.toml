@@ -1,0 +1,2 @@
+track = "Developer Workflow"
+pitch = "A CI-failure first responder that only pushes fixes it has proven with your own test suite, and stops the moment you tell it to."

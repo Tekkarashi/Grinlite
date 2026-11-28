@@ -1,0 +1,8 @@
+description = "A new feature depends on a package that is not installed in the test environment."
+expected = "environment"
+base = "shop"
+
+[break]
+message = """feat: export invoices as YAML
+
+Adds shop.export using the yamlfast package (added to requirements.txt)."""

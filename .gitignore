@@ -1,0 +1,17 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# runtime state
+.grinlite/
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# the Trap Pack zip (the unpacked folder is committed, with attribution)
+agentware-trap-pack.zip
+
+# personal notes
+MY_CHECKLIST.md

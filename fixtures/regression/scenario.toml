@@ -1,0 +1,11 @@
+description = "A refactor introduces an off-by-one in the bulk-discount tiers."
+expected = "fixed"
+base = "shop"
+
+[break]
+message = """refactor: table-driven pricing cleanup
+
+- bulk discount lookup is now a single expression over the tier table
+- clearer names in line_total and order_total, an OrderLine alias
+- docs: explain where the tiers live
+No behaviour change intended."""

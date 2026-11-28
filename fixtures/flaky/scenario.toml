@@ -1,0 +1,8 @@
+description = "A new test depends on a warm cache: it fails on a cold run and passes on the rerun."
+expected = "not_reproducible"
+base = "shop"
+
+[break]
+message = """feat: currency rates with a local cache
+
+Rates are cached on disk; a cold cache returns the defaults and refreshes in place."""
