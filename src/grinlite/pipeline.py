@@ -133,6 +133,9 @@ class Runner:
         self.redactor = redactor
         self.provider = provider
         self.backend_factory = backend_factory or (lambda model: make_backend(provider, model))
+        # Called once the report is written and before `run.finished`, so whatever it does (e.g. pushing the
+        # branch and commenting on GitHub, see github.py) is recorded in this run's hash-chained trace.
+        self.publisher: Callable[[Outcome], None] | None = None
 
     # ============================================================================ run
     async def run(self, trigger: Trigger) -> Outcome:
@@ -335,6 +338,11 @@ class Runner:
             from .report import write_report
             out.report = str(write_report(self.s.reports_dir, out, trigger))
             self.bus.emit("receipt", **receipt)
+            if self.publisher and not self.ks.killed:
+                try:
+                    self.publisher(out)
+                except Exception as exc:  # delivery problems are recorded, never crash the run
+                    self.bus.emit("deliver.error", error=f"{type(exc).__name__}: {exc}")
             self.bus.emit("run.finished", outcome=out.outcome, reason=out.reason, branch=out.branch,
                           root_cause=out.root_cause, summary=out.summary, concerns=out.concerns,
                           review=out.review, budget=out.budget, report=out.report, worktree_kept=out.worktree)

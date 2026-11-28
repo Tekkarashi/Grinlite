@@ -1,0 +1,33 @@
+# Copy to .github/workflows/grinlite.yml in YOUR repository.
+#
+# Runs Grinlite whenever the workflow named "tests" fails on a push or a pull request from this repository.
+# Your existing test workflow does not change. Set the name below to your test workflow's `name:`.
+#
+# Optional: add the repository secret ADAPTION_API_KEY for model-written fixes (without it Grinlite still
+# finds the culprit lines and pushes a verified rollback branch). Kill switch: set the repository variable
+# GRINLITE_DISABLED to "true", or cancel the run.
+name: Grinlite
+
+on:
+  workflow_run:
+    workflows: ["tests"]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  grinlite:
+    # Only failed runs, and never a fork's code (it would run with this repository's write token).
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      !startsWith(github.event.workflow_run.head_branch, 'grinlite/')
+    permissions:
+      contents: write       # push grinlite/fix-* or grinlite/rollback-* only
+      pull-requests: write  # comment on the PR, or open a draft PR from that branch
+    uses: Tekkarashi/Grinlite/.github/workflows/grinlite.yml@main
+    with:
+      test-command: python -m pytest -q -p no:cacheprovider --color=no
+      # install-command: pip install -r requirements-dev.txt
+    secrets:
+      ADAPTION_API_KEY: ${{ secrets.ADAPTION_API_KEY }}

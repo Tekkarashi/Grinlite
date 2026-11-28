@@ -21,7 +21,7 @@
 ## Run state machine
 
 ```
- trigger (new commit, failing tests)
+ trigger (new commit with failing tests: local watch, or a failed GitHub Actions run via `grinlite ci`)
    │
    ▼
  INTAKE ─ worktree at the failing commit; secrets in CI logs learned and redacted; inputs scanned for injection
@@ -44,6 +44,17 @@
 ```
 
 Every run ends in exactly one outcome and always writes `traces/<run>.jsonl`, `reports/<run>.md` and a receipt.
+
+### GitHub Actions mode (`github.py`, `grinlite ci`)
+
+The same `Runner` runs inside the workflow, on a checkout of the failing commit. `read_event` takes the commit
+from the event payload (`GITHUB_EVENT_PATH`): the PR head for `pull_request` (not the merge commit), the
+failed run's `head_sha` for `workflow_run`, `after` for `push`. The base is the PR's merge base, else the parent.
+The PR title and body become `Trigger.context`, so intake scans them for injection like any other input. After the
+report is written, `Runner.publisher` delivers, inside the run so every step lands in the hash-chained trace:
+`deliver.pushed` (the one `grinlite/*` branch), then `deliver.github_comment` on the PR or
+`deliver.github_pull_request` (a draft PR from that branch). Outputs go to `$GITHUB_OUTPUT` and the receipt to the
+job summary; the workflow uploads `traces/` and `reports/` as artifacts.
 
 ## The deterministic engine (`src/grinlite/localize.py`)
 
@@ -99,8 +110,15 @@ The model has no shell, network, git-write, GitHub or messaging tools.
 
 | Credential | Scope | Why |
 |---|---|---|
-| `ADAPTION_API_KEY` / `GROQ_API_KEY` / `ANTHROPIC_API_KEY` | Model calls only | Optional; without one, deterministic mode |
-| (none for git) | Local repository | Branches are created locally. Nothing is pushed in this version |
+| `ADAPTION_API_KEY` / `GROQ_API_KEY` / `ANTHROPIC_API_KEY` | Model calls only | Optional; without one, deterministic mode. In Actions, from the repository secret `ADAPTION_API_KEY` |
+| (none for git, local modes) | Local repository | `watch`, `demo`, `desktop`: branches are created locally, nothing is pushed |
+| `GITHUB_TOKEN`, `contents: write` | `git push` of `grinlite/fix-*` / `grinlite/rollback-*` only | `grinlite ci` delivers the branch; `gitops._check_push` refuses every other ref, force and delete. The token is given to that one git process via `GIT_CONFIG_*` env, never written to `.git/config` (`persist-credentials: false`) |
+| `GITHUB_TOKEN`, `pull-requests: write` | 4 REST calls: read a PR, list PRs for a branch, open a PR **from** a `grinlite/*` branch, comment on a PR | Posting the receipt. `github.API_ALLOWLIST` refuses everything else: no merge, review, approve, branch delete, contents or workflow endpoints |
+| (no other permission) | | The workflow sets `permissions: {}` at the top; no `actions`, `checks`, `issues`, `secrets` or `workflows` scope |
+
+Neither token reaches the model or the test processes: `policy.filtered_env` drops `GITHUB_*`, `GH_*` and every
+`*TOKEN*` / `*KEY*` variable from the test environment, and the redactor knows both values, so they are removed from
+everything the model sees and everything written or posted.
 
 ## Stack
 

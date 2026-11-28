@@ -1,0 +1,32 @@
+# Alternative: run Grinlite as a second job of your test workflow, only when the test job fails.
+# Copy the `grinlite` job into your existing workflow (and give the workflow the permissions shown).
+name: tests
+
+on:
+  push:
+    branches-ignore: ["grinlite/**"]   # Grinlite's own branches
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: python -m pip install -r requirements.txt
+      - run: python -m pytest -q
+
+  grinlite:
+    needs: test
+    # Fork pull requests get a read-only token and no secrets, so Grinlite skips them.
+    if: failure() && needs.test.result == 'failure'
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: Tekkarashi/Grinlite/.github/workflows/grinlite.yml@main
+    secrets:
+      ADAPTION_API_KEY: ${{ secrets.ADAPTION_API_KEY }}

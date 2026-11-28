@@ -1,0 +1,103 @@
+# Grinlite, reusable workflow: respond to a failing test run with a proven fix or rollback branch.
+#
+# Call it from a workflow in your repository (see examples/github/grinlite-on-failure.yml):
+#
+#   jobs:
+#     grinlite:
+#       uses: Tekkarashi/Grinlite/.github/workflows/grinlite.yml@main
+#       permissions: { contents: write, pull-requests: write }
+#       secrets: { ADAPTION_API_KEY: ${{ secrets.ADAPTION_API_KEY }} }
+#
+# What it may do on GitHub: push ONE branch named grinlite/fix-* or grinlite/rollback-*, then comment on the
+# pull request (or open a draft pull request from that branch). It never merges, never force-pushes, never
+# touches another branch. Turn it off by setting the repository variable GRINLITE_DISABLED to "true".
+name: Grinlite
+
+on:
+  workflow_call:
+    inputs:
+      test-command:
+        description: Command that runs the test suite (Grinlite parses pytest output best)
+        type: string
+        default: python -m pytest -q -p no:cacheprovider --color=no
+      install-command:
+        description: Installs the repository's own dependencies into the same Python
+        type: string
+        default: ""
+      python-version:
+        type: string
+        default: "3.12"
+      grinlite-ref:
+        description: Git ref of Grinlite to install
+        type: string
+        default: main
+    secrets:
+      ADAPTION_API_KEY:
+        description: Optional. Without it Grinlite runs in deterministic mode (culprit + verified rollback, no model)
+        required: false
+    outputs:
+      outcome:
+        value: ${{ jobs.grinlite.outputs.outcome }}
+      branch:
+        value: ${{ jobs.grinlite.outputs.branch }}
+
+permissions: {}
+
+jobs:
+  grinlite:
+    if: vars.GRINLITE_DISABLED != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write        # push the grinlite/* branch only (enforced in gitops.py)
+      pull-requests: write   # comment on the PR, or open a draft PR from the grinlite/* branch
+    concurrency:
+      group: grinlite-${{ github.repository }}-${{ github.event.workflow_run.head_branch || github.head_ref || github.ref_name }}
+      cancel-in-progress: true   # a newer failure supersedes; cancelling a run is also the CI kill switch
+    outputs:
+      outcome: ${{ steps.run.outputs.outcome }}
+      branch: ${{ steps.run.outputs.branch }}
+    steps:
+      - name: Check out the failing commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0               # the parent / merge base is needed to localize the culprit
+          persist-credentials: false   # the token is never written to .git/config, where test code could read it
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ inputs.python-version }}
+
+      - name: Install Grinlite and the repository's dependencies
+        env:
+          GRINLITE_REF: ${{ inputs.grinlite-ref }}
+          INSTALL_COMMAND: ${{ inputs.install-command }}
+        run: |
+          python -m pip install --quiet "grinlite @ git+https://github.com/Tekkarashi/Grinlite@${GRINLITE_REF}"
+          if [ -n "$INSTALL_COMMAND" ]; then bash -c "$INSTALL_COMMAND"
+          elif [ -f requirements.txt ]; then python -m pip install --quiet -r requirements.txt
+          elif [ -f pyproject.toml ]; then python -m pip install --quiet -e . || true
+          fi
+
+      - name: Run Grinlite
+        id: run
+        working-directory: ${{ runner.temp }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}              # used for the push and the comment only; filtered from tests
+          ADAPTION_API_KEY: ${{ secrets.ADAPTION_API_KEY }}  # used for model calls only; filtered from tests
+          TEST_COMMAND: ${{ inputs.test-command }}
+        run: |
+          mkdir -p grinlite-home && cd grinlite-home
+          grinlite ci --repo "$GITHUB_WORKSPACE" --test-cmd "$TEST_COMMAND"
+
+      - name: Upload trace and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: grinlite-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/grinlite-home/traces/
+            ${{ runner.temp }}/grinlite-home/reports/
+          if-no-files-found: ignore
+          retention-days: 30

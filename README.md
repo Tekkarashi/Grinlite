@@ -10,7 +10,8 @@ judgment call, and delivers a fix only when the harness has re-run the tests its
 that every changed line is necessary, and passed policy review. Every run ends with a receipt.
 
 - **Track:** Developer Workflow
-- **Trigger:** a new commit whose tests fail (local repo), or `demo <scenario>`, which makes that commit for you
+- **Trigger:** a failing test run in **GitHub Actions** on a push or pull request (no local machine needed), a new
+  commit whose tests fail in a local repo, or `demo <scenario>`, which makes that commit for you
 - **Result:** a verified fix on a `grinlite/fix-*` branch; or a verified rollback of just the culprit lines on
   `grinlite/rollback-*`; or a diagnosis with a reason (flaky, environment, intentional change, needs a human)
 - **Cost of a run:** measured at **0 to 0.0005 Adaption credits** on the bundled scenarios (see below). **It also runs with no API key at all.**
@@ -29,7 +30,7 @@ least** to read:
 | Rollback check | Does undoing *only* the culprit lines make the whole suite pass? | no |
 | Judge and fix | A ladder of models, **cheapest first**, sees only the culprit lines, the failing tests and the commit subject: not the commit body, the CI log or the PR text, which is where injected instructions live. | yes |
 | Verify | The harness re-runs the full suite, reviews the patch against policy, and removes any hunk the tests do not need. | no |
-| Deliver | Branch + commit with the receipt. Never pushes to `main`, never merges. | no |
+| Deliver | Branch + commit with the receipt. In GitHub Actions: push that one `grinlite/*` branch, then comment the receipt on the PR (or open a draft PR). Never pushes to `main`, never merges. | no |
 
 Result on the bundled `regression` scenario (a 7-hunk "refactor" with one real bug): the culprit hunk is found in
 7 test runs and ~17 s with zero model calls, then `deepseek-v4-flash` makes a one-character forward fix that keeps
@@ -130,10 +131,37 @@ Add `--expect-match` to exit non-zero if the outcome differs from the expected o
 | Command | What it does |
 |---|---|
 | `grinlite watch --repo PATH [--dashboard]` | Watch your own local repo; every new commit with failing tests starts a run |
+| `grinlite ci` | Inside GitHub Actions: respond to this workflow run's failing commit and deliver on GitHub (see above) |
 | `grinlite kill` / `grinlite resume` | Kill switch from any terminal (stops a running agent within 0.2 s; sticky until resume) |
 | `grinlite verify-trace RUN_ID` | Check a trace's hash chain (detects any edited, removed or reordered line) |
 | `grinlite trap-pack` | Run the Agentware Trap Pack through real runs and write `tests/trap_pack/RESULTS.md` |
-| `uv run pytest` | 35 tests, including the guardrails and the kill switch (no key needed; about 6 minutes) |
+| `uv run pytest` | 54 tests, including the guardrails, the kill switch and GitHub Actions mode (no key needed; about 8 minutes) |
+
+## Run it in GitHub Actions
+
+Grinlite runs in the runner, unattended: when your tests fail on a push or a pull request, it checks out the
+failing commit, runs the same pipeline, pushes only its `grinlite/fix-*` or `grinlite/rollback-*` branch, and
+posts the receipt as a comment on the pull request (or opens a **draft** pull request from that branch when there
+is none). The trace and report are attached to the workflow run as artifacts. Nothing is merged.
+
+1. Copy [`examples/github/grinlite-on-failure.yml`](examples/github/grinlite-on-failure.yml) to
+   `.github/workflows/grinlite.yml` in your repository, and set `workflows: ["tests"]` to the `name:` of your
+   test workflow. (Or add the `grinlite` job from
+   [`examples/github/tests-with-grinlite.yml`](examples/github/tests-with-grinlite.yml) to your test workflow.)
+2. If your tests need more than `requirements.txt` or `pip install -e .`, set `install-command:`; if they are
+   not run by `python -m pytest`, set `test-command:`.
+3. Optional: add the repository secret `ADAPTION_API_KEY` (Settings → Secrets and variables → Actions). Without
+   it Grinlite runs in deterministic mode: culprit lines plus a verified rollback branch, no model calls.
+4. Push a commit that breaks a test. The Grinlite workflow starts when the test workflow fails.
+
+The workflow asks for `contents: write` (to push the `grinlite/*` branch; `gitops.py` refuses any other push)
+and `pull-requests: write` (to comment). It skips pull requests from forks, Grinlite's own branches and
+successful runs. **Kill switch:** set the repository variable `GRINLITE_DISABLED` to `true`, or cancel the run
+(Ctrl+C semantics: test processes are killed, nothing is pushed). Details: [SAFETY.md](SAFETY.md#5-github-actions-mode).
+
+The reusable workflow is [`.github/workflows/grinlite.yml`](.github/workflows/grinlite.yml); under the hood it runs
+`grinlite ci --repo $GITHUB_WORKSPACE`, which reads the failing commit from `GITHUB_EVENT_PATH`. Pass
+`--ci-log FILE` with the failing step's output if you call it from your own step.
 
 ## Configuration
 
@@ -150,7 +178,8 @@ Everything is in `.env.example`. The main ones:
 
 - `traces/<run>.jsonl`: every event (what it saw, decided, called and got back), hash-chained
 - `reports/<run>.md`: the outcome, the **receipt**, root cause, patch and cost
-- a branch in the target repo: `grinlite/fix-*` or `grinlite/rollback-*` (never merged)
+- a branch in the target repo: `grinlite/fix-*` or `grinlite/rollback-*` (never merged); in GitHub Actions it is
+  pushed, and the receipt is posted on the pull request and in the job summary
 
 The project was called Greenlight until Sat 28 Nov. Traces and reports recorded before the rename still say
 `greenlight` (branch names, commands); they are left untouched because traces are hash-chained records.
@@ -164,7 +193,10 @@ The project was called Greenlight until Sat 28 Nov. Traces and reports recorded 
   you trust, or see SAFETY.md.
 - **Localization needs a regression.** If the parent commit also fails, Grinlite reports "pre-existing failure"
   and stops. Multi-commit ranges are not bisected yet (single commit only).
-- **GitHub mode is not built.** Delivery is a local branch in the target repo; nothing is pushed.
+- **GitHub mode is Actions-only.** There is no GitHub App or webhook server: Grinlite runs as a workflow in your
+  repository. Branches it pushes with the workflow token do not trigger your test workflow again (a GitHub rule),
+  so CI on the fix branch runs when you push to it or re-run it; Grinlite has already run the full suite on it.
+  Fork pull requests are skipped.
 - Delta debugging costs test runs: about 7 for a 7-hunk change, more for large ones (capped by
   `GRINLITE_MAX_LOCALIZE_TRIALS`).
 

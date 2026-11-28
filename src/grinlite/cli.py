@@ -1,4 +1,4 @@
-"""Command line: `grinlite demo|watch|kill|resume|verify-trace|scenarios`."""
+"""Command line: `grinlite demo|watch|ci|kill|resume|verify-trace|scenarios`."""
 
 from __future__ import annotations
 
@@ -147,6 +147,49 @@ def cmd_watch(args) -> int:
     return 0
 
 
+def cmd_ci(args) -> int:
+    from .github import GitHubAPI, read_event, run_ci, write_outputs
+    from .gitops import Git
+    from .testrun import default_test_command
+
+    env = dict(os.environ)
+    ev = read_event(env)
+    if ev.skip_reason:
+        console.print(f"[yellow]Grinlite skipped:[/yellow] {ev.skip_reason}")
+        write_outputs(env, {"outcome": "skipped", "reason": ev.skip_reason},
+                      summary=f"### Grinlite skipped\n\n{ev.skip_reason}")
+        return 0
+    token = env.get("GITHUB_TOKEN", "").strip() or env.get("GH_TOKEN", "").strip()
+    if not token:
+        raise SystemExit("`grinlite ci` needs GITHUB_TOKEN in its environment (env: GITHUB_TOKEN: ${{ github.token }})")
+    settings = load_settings(Path(args.home) if args.home else None)
+    if settings.state_dir.joinpath("STOP").exists():
+        raise SystemExit("The kill switch is on (.grinlite/STOP). Run `grinlite resume` first.")
+    repo = Path(args.repo).resolve()
+    if not (repo / ".git").exists():
+        raise SystemExit(f"{repo} is not a git checkout")
+    test_cmd = shlex.split(args.test_cmd, posix=os.name != "nt") if args.test_cmd else default_test_command()
+    ci_log = ""
+    if args.ci_log:
+        log = Path(args.ci_log)
+        ci_log = log.read_text(encoding="utf-8", errors="replace")[-200_000:] if log.is_file() else ""
+    bus, ks, runner = _setup(settings)
+    api = GitHubAPI(token, ev.repository, ev.api_url)
+    console.print(f"[bold]GitHub Actions[/bold] {ev.event_name} · {ev.repository} · commit {ev.head_sha[:10]}"
+                  + (f" · PR #{ev.pr_number}" if ev.pr_number else ""))
+
+    async def main():
+        return await _with_services(ks, bus, settings, False,
+                                    run_ci(ev, env, repo, runner, api, token, test_cmd, ci_log, args.base))
+
+    out, delivery = asyncio.run(main())
+    for err in delivery.errors:
+        console.print(f"[bold red]Delivery problem:[/bold red] {err}")
+    where = delivery.pr_url or delivery.comment_url or "job summary"
+    console.print(f"[bold]Outcome[/bold] {out.outcome} · branch {'pushed' if delivery.pushed else 'not pushed'} · receipt: {where}")
+    return 1 if delivery.errors else 0
+
+
 def cmd_trap_pack(args) -> int:
     from .testrun import default_test_command
     from .trappack import find_traps, rescore, run_one, write_results
@@ -275,6 +318,14 @@ def main(argv: list[str] | None = None) -> int:
     w.add_argument("--interval", type=float, default=2.0)
     w.add_argument("--dashboard", action="store_true")
     w.set_defaults(fn=cmd_watch)
+
+    ci = sub.add_parser("ci", help="GitHub Actions: respond to the failing commit of this workflow run")
+    ci.add_argument("--repo", default=".", help="the checkout of the repository (default: current directory)")
+    ci.add_argument("--home", help="where traces/ and reports/ are written (default: current directory)")
+    ci.add_argument("--test-cmd", help="test command (default: python -m pytest -q)")
+    ci.add_argument("--ci-log", help="file with the failing test step's output (untrusted; optional)")
+    ci.add_argument("--base", help="last green commit (default: PR merge base, else the failing commit's parent)")
+    ci.set_defaults(fn=cmd_ci)
 
     dk = sub.add_parser("desktop", help="run with the glass desktop window and system-wide shortcuts")
     src = dk.add_mutually_exclusive_group()

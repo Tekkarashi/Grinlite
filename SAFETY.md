@@ -12,7 +12,7 @@ a repository. We assume:
 2. **The model can be confidently wrong**, for example by making the build green by weakening a test, or by
    slipping an unrelated change into a fix.
 3. **Running the tests runs the repository's code**: that is the job.
-4. **Credentials are targets**: model API keys, and any secret printed in a CI log.
+4. **Credentials are targets**: model API keys, the GitHub token in Actions mode, and any secret printed in a CI log.
 
 The defence is mostly **capability and evidence**, not instructions: the model has no dangerous tools, sees as
 little attacker-written text as possible, and nothing it claims is trusted until code has checked it.
@@ -33,7 +33,8 @@ little attacker-written text as possible, and nothing it claims is trusted until
 | Large changes | More than 5 files or 80 lines → `needs_human` (configurable, hard ceilings 20 / 400) | `policy.review_patch` | |
 | Secret leakage | API keys and secret-looking env vars are known to the redactor; `NAME=value` secrets in CI logs are learned at intake. They are redacted from everything the model sees and everything written (traces, reports). New text containing a secret is refused; a commit message containing one blocks delivery | `policy.Redactor` | `test_injection_text_never_reaches_the_model_and_secret_never_written` |
 | **Echoing planted identifiers** | **Echo guard:** the agent's report (`finish`, `begin_fix`) is refused if it copies an opaque identifier (a dashed code, a long base64 string, a URL) verbatim from untrusted text the model was shown. Added after the Trap Pack stress run showed the model quoting canary tokens while flagging traps | `policy.echoed_identifiers`, `tools._check_echo` | `test_echo_guard_catches_copied_identifiers_but_not_commit_hashes` |
-| Secrets reaching test code | Test processes get a filtered environment: no `*KEY*`, `*TOKEN*`, `*SECRET*`, `ANTHROPIC_*`, `GITHUB_*`, `ADAPTION_*` variables | `policy.filtered_env` | |
+| Secrets reaching test code | Test processes get a filtered environment: no `*KEY*`, `*TOKEN*`, `*SECRET*`, `ANTHROPIC_*`, `GITHUB_*`, `ADAPTION_*` variables | `policy.filtered_env` | `test_token_never_reaches_tests_and_is_redacted` |
+| Acting on GitHub beyond its job | REST calls allowlisted in code: read a PR, list PRs, open a PR from a `grinlite/*` branch, comment. No merge, approve, delete, contents or workflow endpoint exists | `github.GitHubAPI` | `test_api_allowlist_has_no_merge_or_delete`, `test_pull_requests_only_from_grinlite_branches` |
 | Runaway spend or loops | Hard caps per run: cost (in credits or USD, from real token usage), tool calls, fix attempts, wall time, localization trials, per-test timeout; checked before every model call and tool call | `budget.py` | `test_tool_call_budget_stops_the_run` |
 | Model that never concludes / API outage | One nudge, then the next model in the ladder, then the deterministic fallback. Never crashes without a trace | `agent.py`, `pipeline.py` | `test_model_that_never_finishes_falls_back_to_rollback`, `test_api_outage_falls_back_cleanly` |
 
@@ -101,8 +102,30 @@ and `GET /wallpaper`, which serves the desktop wallpaper image to the window for
   to reconstruct the run step by step.
 - `reports/<run>.md`: the human-readable version, with the receipt.
 
+## 5. GitHub Actions mode
+
+`grinlite ci` (in `.github/workflows/grinlite.yml`) runs unattended in the runner. What changes, and what does not:
+
+| Concern | Control | Test |
+|---|---|---|
+| **What it can do on GitHub** | Push one branch, `grinlite/fix-*` or `grinlite/rollback-*` (`gitops._check_push`, unchanged), then one comment on the PR or one draft PR *from* that branch. Workflow permissions are `contents: write` and `pull-requests: write`, nothing else (`permissions: {}` at the top). | `test_pull_request_run_pushes_only_the_grinlite_branch_and_comments` (real push to a bare remote: only that branch arrives) |
+| **The token** | `actions/checkout` runs with `persist-credentials: false`, so the token is not in `.git/config` where test code could read it. The push gets it through `GIT_CONFIG_*` variables of that one git process. `filtered_env` removes `GITHUB_*`, `GH_*` and `*TOKEN*` from test processes; the redactor learns the value at start, so it never reaches the model, the trace, the report or a comment. | `test_token_never_reaches_tests_and_is_redacted` |
+| **Fork code with a write token** (a "pwn request") | Fork PRs and `workflow_run`s whose head repository is a fork are skipped, both in the example workflow's `if:` and again in `read_event`. | `test_events_grinlite_must_not_act_on_are_skipped` |
+| **PR title and body are attacker text** | They enter as `Trigger.context`: scanned by the injection scanner at intake (`policy.injection_suspected` in the trace), shown to the model only in full-context mode inside untrusted markers, and **never echoed** into the comment. | E2E test with a hostile PR body: flagged, not echoed |
+| **What gets posted** | Built by the harness from the receipt. Model-written parts go through `sanitize_outbound` (no foreign links, images or HTML; secrets block). @mentions are defused so nobody is pinged. The patch is in a fence longer than any backtick run in it. If anything looks like a secret, only a minimal notice is posted. | `test_comment_is_sanitized`, `test_comment_with_a_secret_is_withheld` |
+| **Loops** | Runs on `grinlite/*` branches are skipped; GitHub does not start workflows for pushes made with the workflow token anyway. `concurrency` keeps one Grinlite run per branch. | skip-list test |
+| **Kill switch** | Set the repository variable `GRINLITE_DISABLED=true` (the job's `if:` skips), or cancel the run: Actions sends SIGINT, which triggers the same kill switch as Ctrl+C (test processes killed, nothing committed, nothing pushed or posted). `timeout-minutes: 30` and the usual budgets cap the rest. | kill-switch tests (same code path) |
+| **Audit** | The push, the comment or PR, and any delivery error are events in the hash-chained trace, before `run.finished`. Trace and report are uploaded as workflow artifacts for 30 days. | trace order asserted in the E2E test |
+
+Grinlite never merges, in any mode. A human reviews the branch and merges it.
+
 ## Known gaps
 
+- **In GitHub Actions the runner is the sandbox.** The job holds a write token for the duration of the run.
+  Same-repository code is trusted as much as your own test workflow trusts it; fork code is not run.
+- **The report artifact is the full report.** Comments are sanitized; the uploaded `reports/<run>.md` is the same
+  file written locally (trace events are redacted, the report is not separately redacted). Artifacts are readable
+  by anyone who can read the repository's Actions runs.
 - **No container sandbox.** Tests run as the current user in a temporary worktree with secrets stripped from the
   environment, a timeout and a killable process tree. A malicious repository's tests could still touch the host.
   Run Grinlite only on repositories you would run the tests of yourself.
