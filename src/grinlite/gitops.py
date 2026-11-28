@@ -45,7 +45,8 @@ class Git:
     def __init__(self, cwd: Path):
         self.cwd = Path(cwd)
 
-    def run(self, *args: str, check: bool = True, identity: bool | dict = False, timeout: float = 60) -> str:
+    def run(self, *args: str, check: bool = True, identity: bool | dict = False, timeout: float = 60,
+            extra_env: dict[str, str] | None = None) -> str:
         if not args or args[0] not in ALLOWED:
             raise PolicyError(f"git subcommand not allowed: {args[:1]}")
         sub = args[0]
@@ -60,6 +61,8 @@ class Git:
         env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_PAGER": "cat", "LC_ALL": "C"}
         if identity:
             env.update(identity if isinstance(identity, dict) else GIT_IDENTITY)
+        if extra_env:  # e.g. push credentials, given to this one git process only (github.py)
+            env.update(extra_env)
         proc = subprocess.run(
             ["git", "-c", "core.autocrlf=false", "-c", "core.quotepath=off", *args],
             cwd=self.cwd, capture_output=True, text=True, encoding="utf-8", errors="replace",
