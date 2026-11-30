@@ -195,6 +195,8 @@
   #stop2:hover { background: #E5523E; }
   #stop2:active { transform: scale(0.97); }
   #stop2:disabled { background: var(--cell); color: var(--ink-2); cursor: default; transform: none; }
+  #stop2.go { background: var(--signal); color: #06140E; }
+  #stop2.go:hover { background: #52E3A5; }
   .keys { display: flex; gap: 14px; color: var(--ink-3); font-size: 12px; white-space: nowrap; }
   kbd { font: 500 11px/1 var(--mono); color: var(--ink-2); border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4px; padding: 2px 5px; }
   html.desktop .steps { grid-column: 1 / -1; padding: 12px 0 0; gap: 6px; }
@@ -336,7 +338,7 @@
   <div class="stack">
     <section class="panel" aria-labelledby="h-result">
       <h2 id="h-result">Result</h2>
-      <p class="outcome" id="outcome">In progress</p>
+      <p class="outcome" id="outcome">No run yet</p>
       <p class="reason" id="reason">Grinlite starts when the watched repository gets a commit whose tests fail.</p>
       <ul class="checks" id="checks"></ul>
       <div class="branch mono" id="branch" hidden></div>
@@ -515,6 +517,7 @@ function reset() {
   $("trials").tHead.replaceChildren(); $("trials").tBodies[0].replaceChildren(); $("search-empty").hidden = false; $("culprit-line").hidden = true;
   $("branch").hidden = true; $("outcome").textContent = "In progress"; $("outcome").dataset.kind = ""; $("reason").textContent = "";
   $("stop").disabled = false; $("stop").textContent = "Stop run";
+  stop2As("stop");
   Object.assign(S, { calls: 0, tests: 0, finished: 0, units: [], flagItems: new Map(), flags: 0 });
   document.querySelectorAll("#steps li").forEach((li) => (li.className = ""));
 }
@@ -573,7 +576,7 @@ function handle(ev) {
     case "verify.passed": addCheck(`All tests re-run by Grinlite: ${d.summary}`); addCheck("Every changed line of the fix is needed"); break;
     case "deliver.branch":
       $("branch").hidden = false; $("branch").textContent = `${d.kind === "rollback" ? "Undo branch" : "Fix branch"}: ${d.branch} (not merged)`; break;
-    case "kill.triggered": $("stop").disabled = true; $("stop").textContent = "Stopped"; $("stop2").disabled = true; $("stop2").textContent = "Stopped";
+    case "kill.triggered": $("stop").disabled = true; $("stop").textContent = "Stopped"; stop2As("resume");
       $("d-state").textContent = "Stopped by " + String(d.reason).replace("keyboard shortcut", "shortcut"); log(ev, "bad", "stop", `${d.reason}; ended processes ${JSON.stringify(d.killed_pids || [])}`); break;
     case "run.killed": log(ev, "bad", "stopped", d.seconds_to_stop != null ? `everything stopped in ${d.seconds_to_stop} s` : "everything stopped"); break;
     case "run.error": log(ev, "bad", "error", d.error); break;
@@ -584,11 +587,18 @@ function handle(ev) {
       $("status").textContent = title; $("status").dataset.kind = kind;
       $("d-state").textContent = title; $("d-step").textContent = d.reason;
       const ended = d.outcome === "stopped" ? "Stopped" : "Run ended";
-      $("stop2").disabled = true; $("stop2").textContent = ended;
+      stop2As(d.outcome === "stopped" ? "resume" : S.mode === "demo" ? "again" : "ended");
       document.querySelectorAll("#steps li").forEach((li) => { if (li.className === "now") li.className = "done"; });
       $("stop").disabled = true; $("stop").textContent = ended;
       log(ev, kind === "ok" ? "good" : kind === "bad" ? "bad" : "flag", "end", `${title}. ${d.reason}`); break;
     }
+    case "watch.paused": stop2As("resume"); $("d-state").textContent = "Kill switch is on"; $("d-step").textContent = "Press Resume to start watching again.";
+      log(ev, "flag", "paused", d.message); break;
+    case "watch.resumed": {
+      const again = S.mode === "demo" && S.finished;
+      stop2As(again ? "again" : "stop");
+      $("d-state").textContent = again ? "Ready to run the demo again" : "Waiting for a failing commit"; $("d-step").textContent = d.message;
+      log(ev, "good", "resumed", d.message); break; }
     default: if (ev.type.startsWith("watch.")) log(ev, "note", "watch", d.message || ev.type);
   }
 }
@@ -607,7 +617,28 @@ async function stopRun(btn) {
   catch (e) { btn.disabled = false; btn.textContent = "Stop run (retry)"; }
 }
 $("stop").addEventListener("click", () => stopRun($("stop")));
-$("stop2").addEventListener("click", () => stopRun($("stop2")));
+// The window's main button: Stop while a run can be stopped, Resume when the kill switch is on,
+// Run again when a demo has finished.
+function stop2As(mode) {
+  const b = $("stop2"); b.dataset.mode = mode;
+  const label = { stop: "Stop run", resume: "Resume", again: "Run demo again", ended: "Run ended" }[mode];
+  b.textContent = label; b.disabled = mode === "ended"; b.classList.toggle("go", mode === "resume" || mode === "again");
+  b.title = mode === "resume" ? "Clears the kill switch so Grinlite can start runs again"
+    : mode === "again" ? "Runs the demo again from a fresh copy"
+    : "Stops the run now: kills the test process, cancels the model request, runs nothing that is pending.";
+}
+$("stop2").addEventListener("click", async () => {
+  const b = $("stop2"), mode = b.dataset.mode || "stop";
+  if (mode === "stop") return stopRun(b);
+  if (mode === "resume" || mode === "again") {
+    b.disabled = true; b.textContent = mode === "resume" ? "Resuming" : "Starting";
+    try {
+      const r = await fetch("/desktop/resume", { method: "POST", headers: { "X-Grinlite": "desktop" } });
+      if (!r.ok) throw new Error(r.status);
+      stop2As("stop"); $("d-state").textContent = "Waiting for a failing commit"; $("d-step").textContent = "Kill switch cleared.";
+    } catch (e) { b.disabled = false; b.textContent = "Resume (retry)"; }
+  }
+});
 
 // window chrome (desktop app): the page draws the caption buttons; Windows does the sizing
 const api = () => (window.pywebview && window.pywebview.api) || null;
@@ -662,7 +693,9 @@ fetch("/state").then((r) => r.json()).then((s) => {
   const usable = (st) => st === "ok" || st === "shortcut";
   if (k.kill) $("k-kill").textContent = k.kill + (usable(k.kill_status) ? "" : " (in use by another app)");
   if (k.toggle) $("k-toggle").textContent = k.toggle + (usable(k.toggle_status) ? "" : " (in use by another app)");
-  if (s.killed) { $("stop").disabled = true; $("stop").textContent = "Stopped"; $("stop2").disabled = true; $("status").textContent = "Stopped: run `grinlite resume`"; $("d-state").textContent = "Kill switch is on"; $("d-step").textContent = "Run grinlite resume to allow new runs."; } });
+  S.mode = s.mode || "";
+  if (s.killed) { $("stop").disabled = true; $("stop").textContent = "Stopped"; $("status").textContent = "Stopped: run `grinlite resume`";
+    stop2As("resume"); $("d-state").textContent = "Kill switch is on"; $("d-step").textContent = "Press Resume to start, or run grinlite resume."; } });
 connect();
 </script>
 </body>

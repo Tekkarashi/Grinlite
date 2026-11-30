@@ -36,3 +36,29 @@ def test_deleted_line_detected(tmp_path):
     del lines[1]
     path.write_text("\n".join(lines) + "\n")
     assert not verify_trace(path).ok
+
+
+def test_resume_from_another_process_clears_a_running_kill_switch(tmp_path):
+    """`grinlite resume` in another terminal must unblock a watcher that is already running."""
+    import asyncio
+
+    from grinlite.killswitch import KillSwitch
+
+    async def scenario():
+        ks = KillSwitch(tmp_path)
+        other = KillSwitch(tmp_path)          # stands in for `grinlite kill` / `grinlite resume`
+        resumed = []
+        ks.on_resume.append(lambda: resumed.append(True))
+        watcher = asyncio.ensure_future(ks.watch_stop_file(interval=0.02))
+        other.trigger("grinlite kill")        # writes the STOP file
+        await asyncio.sleep(0.1)
+        assert ks.killed
+        other.resume()                        # removes it
+        await asyncio.sleep(0.1)
+        assert not ks.killed and resumed == [True]
+        ks.trigger("in-process kill")         # an in-process kill is still sticky
+        await asyncio.sleep(0.1)
+        assert ks.killed
+        watcher.cancel()
+
+    asyncio.run(scenario())

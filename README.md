@@ -97,14 +97,17 @@ epo
 3. **Use it.** Press **Ctrl+Alt+G** from anywhere. Grinlite starts if it isn't running and shows its window; press
    it again to hide the window (the watch keeps running). Every new commit with failing tests in that repo starts a run.
 4. **Stop it.** Press **Ctrl+Alt+Backspace** from anywhere, even with the window hidden, to stop a run at once
-   (measured: 0.09 to 0.12 s). New runs stay blocked until you run `uv run grinlite resume`. The close button quits Grinlite.
+   (measured: 0.09 to 0.12 s). New runs stay blocked until you press **Resume** in the window or run
+   `uv run grinlite resume`. If Grinlite was stopped when you open it, the window says so and offers Resume. The close
+   button quits Grinlite.
 
 | Shortcut | What it does |
 |---|---|
 | **Ctrl+Alt+Backspace** | Kill switch: stops the run now, from any app, even when the window is hidden |
 | **Ctrl+Alt+G** | Start Grinlite, or show and hide its window |
 
-Change them with `--toggle-key` and `--kill-key`. To remove the shortcut, delete Grinlite from the Start menu.
+Change them with `--toggle-key` and `--kill-key` on `grinlite desktop` (`install-shortcut` takes `--toggle-key`). To
+remove the shortcut, delete Grinlite from the Start menu.
 
 The window is glass: it shows your desktop wallpaper behind it, blurred, the way Windows 11's Mica material does,
 and it stays glass when another window is active. With no wallpaper image, it falls back to Windows' acrylic. With
@@ -132,10 +135,10 @@ Add `--expect-match` to exit non-zero if the outcome differs from the expected o
 |---|---|
 | `grinlite watch --repo PATH [--dashboard]` | Watch your own local repo; every new commit with failing tests starts a run |
 | `grinlite ci` | Inside GitHub Actions: respond to this workflow run's failing commit and deliver on GitHub (see above) |
-| `grinlite kill` / `grinlite resume` | Kill switch from any terminal (stops a running agent within 0.2 s; sticky until resume) |
+| `grinlite kill` / `grinlite resume` | Kill switch from any terminal: stops every running Grinlite within 0.2 s; sticky until resume, which running watchers also pick up within 0.2 s |
 | `grinlite verify-trace RUN_ID` | Check a trace's hash chain (detects any edited, removed or reordered line) |
 | `grinlite trap-pack` | Run the Agentware Trap Pack through real runs and write `tests/trap_pack/RESULTS.md` |
-| `uv run pytest` | 54 tests, including the guardrails, the kill switch and GitHub Actions mode (no key needed; about 8 minutes) |
+| `uv run pytest` | 55 tests, including the guardrails, the kill switch and GitHub Actions mode (no key needed; about 8 minutes) |
 
 ## Run it in GitHub Actions
 

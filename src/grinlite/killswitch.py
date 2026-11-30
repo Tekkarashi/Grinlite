@@ -53,6 +53,7 @@ class KillSwitch:
         self.reason = ""
         self.triggered_at: float | None = None
         self.on_trigger = []  # callbacks(reason, killed_pids)
+        self.on_resume = []   # callbacks() when another process ran `grinlite resume`
 
     # -- state -------------------------------------------------------------
     @property
@@ -130,8 +131,22 @@ class KillSwitch:
         return existed
 
     async def watch_stop_file(self, interval: float = 0.2) -> None:
-        """Pick up `grinlite kill` from another terminal within `interval` seconds."""
+        """Pick up `grinlite kill` and `grinlite resume` from another terminal within `interval` seconds.
+        The STOP file is the shared state: it appearing kills, it being removed (after it was seen)
+        resumes. A kill whose STOP file could not be written stays in force in this process."""
+        seen = False
         while True:
-            if not self._flag.is_set() and self.stop_file.exists():
-                self.trigger(self._read_reason())
+            exists = self.stop_file.exists()
+            if exists:
+                seen = True
+                if not self._flag.is_set():
+                    self.trigger(self._read_reason())
+            elif seen and self._flag.is_set():
+                self.resume()
+                seen = False
+                for cb in list(self.on_resume):
+                    try:
+                        cb()
+                    except Exception:
+                        pass
             await asyncio.sleep(interval)

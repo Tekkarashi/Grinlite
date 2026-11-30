@@ -222,6 +222,7 @@ class DesktopApp:
         self.loop = asyncio.new_event_loop()
         self.server_ready = threading.Event()
         self.hotkeys = Hotkeys()
+        self.rerun: asyncio.Event | None = None
 
     # -- window actions (called from the hotkey thread, the page, or a second launch) --------
     def _minimized(self) -> bool:
@@ -261,6 +262,23 @@ class DesktopApp:
         asyncio.set_event_loop(self.loop)
         self.loop.run_until_complete(self._agent_main())
 
+    async def _wait_until_resumed(self) -> None:
+        """A sticky kill switch does not stop the window from opening: it waits here, says so,
+        and continues when Resume is pressed (or `grinlite resume` runs)."""
+        if not self.ks.killed:
+            return
+        self.bus.emit("watch.paused", message="The kill switch is on. Press Resume to start, or run `grinlite resume`.")
+        while self.ks.killed:
+            await asyncio.sleep(0.3)
+        self.bus.emit("watch.resumed", message="Kill switch cleared.")
+
+    def resume(self) -> None:
+        """Clear the kill switch and, in demo mode, run the demo again."""
+        def go():
+            self.ks.resume()
+            self.rerun.set()
+        self.loop.call_soon_threadsafe(go)
+
     async def _agent_main(self) -> None:
         from .dashboard import serve_dashboard
         from .scenarios import apply_break, load_scenario, prepare_repo
@@ -269,28 +287,36 @@ class DesktopApp:
 
         shortcuts = {"toggle": pretty(self.toggle_key), "kill": pretty(self.kill_key),
                      "toggle_status": self.hk_status.get("toggle", "?"), "kill_status": self.hk_status.get("kill", "?")}
-        actions = {"toggle": self.toggle, "hide": self.hide, "show": self.show, "shortcuts": shortcuts,
+        self.rerun = asyncio.Event()
+        self.ks.on_resume.append(lambda: self.bus.emit("watch.resumed", message="Kill switch cleared by `grinlite resume`."))
+        actions = {"toggle": self.toggle, "hide": self.hide, "show": self.show, "resume": self.resume, "shortcuts": shortcuts,
+                   "mode": "demo" if self.scenario else "repo",
                    "wallpaper": wallpaper_path()}
         services = [asyncio.ensure_future(self.ks.watch_stop_file()),
                     asyncio.ensure_future(serve_dashboard(self.bus, self.ks, self.s, actions))]
         await asyncio.sleep(0.6)
         self.server_ready.set()
         try:
-            if self.scenario:
-                sc = load_scenario(self.scenario)
-                dest = Path(tempfile.mkdtemp(prefix=f"grinlite-demo-{sc.name}-"))
-                git = prepare_repo(sc, dest)
-                ci_log = sc.ci_log
-                context = {"description": sc.pr_description} if sc.pr_description else {}
-                watcher = asyncio.ensure_future(watch_local(dest, self.runner, self.bus, self.ks, default_test_command(),
-                                                            sc.env, once=True, interval=0.5, external_ci_log=ci_log, context=context))
-                await asyncio.sleep(self.delay)
-                apply_break(sc, git, None)
-                await watcher
-            elif self.repo:
-                await watch_local(self.repo, self.runner, self.bus, self.ks, self.test_cmd or default_test_command(), {},
-                                  once=False, interval=2.0)
-            await asyncio.Event().wait()  # keep serving the window after the run
+            while True:
+                await self._wait_until_resumed()
+                if self.scenario:
+                    sc = load_scenario(self.scenario)
+                    dest = Path(tempfile.mkdtemp(prefix=f"grinlite-demo-{sc.name}-"))
+                    git = prepare_repo(sc, dest)
+                    context = {"description": sc.pr_description} if sc.pr_description else {}
+                    watcher = asyncio.ensure_future(watch_local(dest, self.runner, self.bus, self.ks, default_test_command(),
+                                                                sc.env, once=True, interval=0.5, external_ci_log=sc.ci_log,
+                                                                context=context))
+                    await asyncio.sleep(self.delay)
+                    if not self.ks.killed:
+                        apply_break(sc, git, None)
+                    await watcher
+                    # the demo is over (finished or stopped): Resume / Run again starts a fresh one
+                    self.rerun.clear()
+                    await self.rerun.wait()
+                elif self.repo:
+                    await watch_local(self.repo, self.runner, self.bus, self.ks, self.test_cmd or default_test_command(), {},
+                                      once=False, interval=2.0)  # pauses itself while the kill switch is on
         except asyncio.CancelledError:
             pass
         finally:

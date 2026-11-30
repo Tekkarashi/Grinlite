@@ -241,8 +241,7 @@ def cmd_desktop(args) -> int:
     repo = Path(args.repo).resolve() if args.repo else None
     if repo and not (repo / ".git").exists():
         raise SystemExit(f"{repo} is not a git repository")
-    if settings.state_dir.joinpath("STOP").exists():
-        raise SystemExit("The kill switch is on (.grinlite/STOP). Run `grinlite resume` first.")
+    # A sticky kill switch does not block the window: it opens, says so, and offers Resume.
     test_cmd = shlex.split(args.test_cmd, posix=os.name != "nt") if args.test_cmd else None
     return run_desktop(settings, scenario=args.demo, repo=repo, test_cmd=test_cmd,
                        toggle_key=args.toggle_key, kill_key=args.kill_key, delay=args.delay)

@@ -74,7 +74,7 @@ def build_app(hub: Hub, ks: KillSwitch, settings: Settings, desktop: dict | None
 
     async def state(request: Request):
         return JSONResponse({"killed": ks.killed, "reason": ks.reason, "desktop": bool(desktop),
-                             "shortcuts": desktop.get("shortcuts", {})})
+                             "shortcuts": desktop.get("shortcuts", {}), "mode": desktop.get("mode", "")})
 
     async def kill(request: Request):
         if request.headers.get("x-grinlite") != "stop":

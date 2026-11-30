@@ -75,7 +75,8 @@ What happens, in this order and without waiting on anything (`killswitch.py`):
 4. Tool calls the model had requested but that had not run are recorded as `tool.cancelled` and never executed.
 5. Nothing is committed. The run ends as `stopped (killed)`, the worktree is kept for inspection, and the trace
    records `seconds_to_stop`.
-6. **Sticky:** no new run starts until `grinlite resume`.
+6. **Sticky:** no new run starts until `grinlite resume` (or Resume in the desktop window). Running watchers see the
+   STOP file removed within 0.2 s and continue; a kill whose STOP file could not be written stays in force in that process.
 
 Measured: **0.002 s** from pressing STOP to the run ending during a model request (dashboard test), and under 5 s
 including killing a sleeping test process (`test_kill_switch_stops_a_running_test_immediately`). The STOP
